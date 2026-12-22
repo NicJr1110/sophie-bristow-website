@@ -11,7 +11,6 @@ const name = pageName(text, '/shop/');
 
 <Base title={name} showSplash={false}>
   <h1 class="sr-only">{name}</h1>
-  <p class="shop-category-subtitle" data-shop-subtitle>{text.allLabel}</p>
   {gallery.intro && <p class="intro">{gallery.intro}</p>}
   {tags.length > 0 && (
     <nav class="shop-tags" aria-label="Filter the shop">
@@ -27,7 +26,6 @@ const name = pageName(text, '/shop/');
     role="status"
     aria-live="polite"
     hidden
-    data-all={text.allLabel}
     data-buy={text.buyLabel}
     data-sold={text.soldLabel}
     data-buying={text.buyingLabel}
@@ -40,15 +38,12 @@ const name = pageName(text, '/shop/');
 <script>
   // Filter by ?tag= (from the menus, the shop chooser, or the tag links above the grid).
   // Every link with data-tag on the page (these filters and the header's shop lists) shows
-  // which category is current, and the subtitle names it.
+  // which category is current.
   const tagLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-tag]'));
   const words = document.querySelector<HTMLElement>('.shop-message')!.dataset;
-  const nameOf = (tag: string) =>
-    tag ? (tagLinks.find((a) => a.dataset.tag === tag)?.textContent?.trim() ?? tag.replace(/[-_]+/g, ' ')) : (words.all ?? '');
 
   const filterByTag = () => {
     const tag = new URLSearchParams(location.search).get('tag') ?? '';
-    document.querySelectorAll<HTMLElement>('[data-shop-subtitle]').forEach((el) => (el.textContent = nameOf(tag)));
     document.querySelectorAll<HTMLLIElement>('[data-gallery] > li').forEach((li) => {
       li.hidden = Boolean(tag) && !(li.dataset.tags ?? '').split(' ').includes(tag);
     });

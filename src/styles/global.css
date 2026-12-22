@@ -42,9 +42,6 @@
   --tile-ratio: 210 / 297;
   --logo-h: clamp(58px, 8vw, 72px);
   --header-gap: 14px;
-  /* Where the page title (or, on laptops, the first menu item) starts: the logo's width
-     (326 × 400) plus the gap after it. About and Contact line up with it. */
-  --menu-line: calc(var(--logo-h) * 0.815 + var(--header-gap));
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -864,14 +861,6 @@ h3 {
 
 /* ---------- Shop ---------- */
 
-/* Names the category being shown, just below the header */
-.shop-category-subtitle {
-  margin: 0 0 18px;
-  font-size: clamp(1rem, 2vw, 1.2rem);
-  line-height: 1.15;
-  text-transform: lowercase;
-}
-
 .shop-tags {
   display: flex;
   flex-wrap: wrap;
@@ -1160,10 +1149,9 @@ h3 {
 
 /* ---------- About (bio) ---------- */
 
-/* Picture first (if there is one), then the text under it, both on the title's left edge */
+/* Picture first (if there is one), then the text under it */
 .bio {
-  max-width: calc(640px + var(--menu-line));
-  padding-left: var(--menu-line);
+  max-width: 640px;
 }
 
 .bio-photo {
@@ -1186,9 +1174,7 @@ h3 {
 /* ---------- Contact ---------- */
 
 /* The page is exactly one screen unless what's on it needs more: the list or the message area
-   takes up whatever height is left.
-   Everything on it shares one left edge, under the first menu item (or, with the burger menu,
-   under the page's title). On phones the form uses the full width instead, for room to type. */
+   takes up whatever height is left. */
 .channel:has(> .contact) {
   display: flex;
   flex-direction: column;
@@ -1199,14 +1185,6 @@ h3 {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding-left: var(--menu-line);
-}
-
-@media (max-width: 767px) {
-  .contact:has(.lined-form:not([hidden])),
-  .contact:has(.form-success:not([hidden])) {
-    padding-left: 0;
-  }
 }
 
 /* Step 1: the enquiry types as a big list; hovering one draws one of Sophie's lines under it */
