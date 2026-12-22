@@ -1,23 +1,100 @@
 ---
-// Landing: Sophie's name and mark, then two cards (Flash and Mark Making). Shop and Contact
-// sit at the bottom; the grass intro plays once per browser session (SimplePageShell).
+// Landing: Sophie's mark, then the menu in one line across the middle of the page (stacked on
+// phones), with her flowers in the bottom-right corner like the rest of the site.
+//
+// The first time in a visit, the grass "boils" in the middle of the screen. On tablets and
+// laptops it then travels down to the bottom, where it stays as a link to Contact; on phones
+// it fades away. Then the page arrives.
 import Base from '../layouts/Base.astro';
-import SimplePageShell from '../components/SimplePageShell.astro';
-import { getLandingChoices, getSettings, getSiteText } from '../lib/content';
+import Boil from '../components/Boil.astro';
+import { SITE_NAME } from '../lib/config';
+import { getNav, getShopTags, getSiteText, pageName } from '../lib/content';
 
-const [{ showShop }, choices, text] = await Promise.all([getSettings(), getLandingChoices(), getSiteText()]);
+const [nav, tags, text] = await Promise.all([getNav(), getShopTags(), getSiteText()]);
+// Flash, Mark Making, Shop (while it's switched on), Contact. Shop goes to the chooser if
+// there are categories to choose from.
+const items = nav
+  .filter((item) => item.href !== '/bio/')
+  .map((item) => (item.href === '/shop/' && tags.length > 0 ? { ...item, href: '/shop-options/' } : item));
 ---
 
-<Base showHeader={false} showSplash={false}>
-  <SimplePageShell showShopLink={showShop} landing>
-    <section class="simple-choice-grid" aria-label="Explore Sophie’s work">
-      {choices.map((c) => (
-        <a class="simple-choice-card" href={c.href}>
-          <h2>{c.label}</h2>
-          {c.subtitle && <p>{c.subtitle}</p>}
-          <span class="simple-choice-browse">{text.browseLabel}</span>
-        </a>
-      ))}
-    </section>
-  </SimplePageShell>
+<Base showHeader={false}>
+  <script is:inline>
+    // Decide before the page paints whether the intro will play, so the content can wait for
+    // it. Without JavaScript (or with reduced motion, or once seen) nothing is hidden.
+    (function () {
+      var key = 'sophie-bristow:landing-intro-seen';
+      try {
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, '1');
+      } catch (e) {}
+      document.documentElement.classList.add('landing-intro');
+      // Safety net: never leave the page hidden if the intro script doesn't run.
+      setTimeout(function () {
+        document.documentElement.classList.remove('landing-intro');
+      }, 6500);
+    })();
+  </script>
+
+  <Boil set="grass" class="landing-intro-grass" />
+
+  <div class="landing">
+    <h1 class="landing-logo">
+      <img src="/sb-logo.png" alt={SITE_NAME} width="326" height="400" />
+    </h1>
+
+    <nav class="landing-menu" aria-label="Main">
+      <ul>
+        {items.map((item) => (
+          <li class="drawn-item">
+            <a class="drawn-link" href={item.href}>{item.label}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
+    <a class="landing-contact" href="/contact/">
+      <Boil set="grass" play="hover" />
+      <span>{pageName(text, '/contact/')}</span>
+    </a>
+  </div>
 </Base>
+
+<script>
+  import { drawLinesOnHover } from '../lib/drawnLines';
+
+  drawLinesOnHover(document.querySelectorAll<HTMLElement>('.landing-menu .drawn-item'));
+
+  const PLAY_FOR = 2300; // ms of boiling in the middle before it moves
+  const TRAVEL = 1650; // ms to reach the bottom (at least)
+  const root = document.documentElement;
+  const intro = document.querySelector<HTMLElement>('.landing-intro-grass')!;
+  const target = document.querySelector<HTMLElement>('.landing-contact .boil')!;
+  const finish = () => root.classList.remove('landing-intro');
+
+  if (root.classList.contains('landing-intro')) {
+    setTimeout(() => {
+      const from = intro.getBoundingClientRect();
+      const to = target.getBoundingClientRect();
+
+      // Phones: the link at the bottom isn't shown, so the grass simply fades.
+      if (to.width === 0) {
+        intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' }).onfinish = finish;
+        return;
+      }
+
+      // It keeps boiling on the way down. Arriving just as the drawing comes round to its first
+      // frame (the one the link rests on) means there's no jump when the link takes over.
+      const boil = intro.getAnimations()[0];
+      const loop = Number(boil?.effect?.getComputedTiming().duration) || 900;
+      const duration = TRAVEL + loop - ((Number(boil?.currentTime ?? 0) + TRAVEL) % loop);
+      intro.animate(
+        [
+          { transform: 'none' },
+          { transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width})` },
+        ],
+        { duration, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' },
+      ).onfinish = finish;
+    }, PLAY_FOR);
+  }
+</script>

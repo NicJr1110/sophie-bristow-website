@@ -26,14 +26,16 @@ With `PUBLIC_SANITY_PROJECT_ID` blank, every page renders with sample content, s
 
 | URL | What |
 | --- | --- |
-| `/` | Name at the top, menu buttons centred. No header menu. |
-| `/flash/`, `/mark-making/` | Shared gallery template (`src/components/GalleryPage.astro`) |
-| `/artwork/` | Same grid plus Buy buttons; live sold status from `/api/status` |
+| `/` | Logo, then the menu in one line across the middle (stacked on phones), flowers in the corner. The grass intro plays once per visit |
+| `/flash/`, `/mark-making/` | Shared gallery template (`src/components/Gallery.astro`), A4-shaped tiles, enlarged view and Enquire |
+| `/shop/`, `/shop-options/` | Hidden while the shop is switched off in Site settings. Category chooser, then the same grid plus Buy buttons; live sold status from `/api/status` |
 | `/bio/` | Photo on top, rich text below |
-| `/contact/` | Name, email, message, plus a honeypot |
+| `/contact/` | Pick an enquiry type, then name, email, message (plus a honeypot). Can carry up to 12 Flash / Mark Making designs, kept in the browser until it's sent (`src/lib/enquiry.ts`) |
 | `/thank-you/`, `/checkout-cancelled/` | Stripe return pages |
 
-Breakpoints: small < 768px (2 columns, burger), medium 768–1023px (3 columns, burger), large ≥ 1024px (3 columns, horizontal menu, 880px central channel). Styling is placeholder: swap the tokens at the top of `src/styles/global.css` when the design guidelines come back.
+Breakpoints: small < 768px (2 columns, burger), medium 768–1024px (3 columns, burger), laptop ≥ 1025px (3 columns, menu across the top). Every page sits in one column: `--channel` wide with `--gutter` either side, set at the top of `src/styles/global.css` along with the tile shape. Change the site's margins there, not page by page.
+
+Page names, button labels and other small wording come from the Studio's **Site text**; the starting values are in `studio/siteTextDefaults.ts`.
 
 ## API
 
@@ -43,7 +45,7 @@ Breakpoints: small < 768px (2 columns, burger), medium 768–1023px (3 columns, 
 | `POST /api/stripe-webhook` | Verifies the signature. `completed` → mark sold + email Sophie the order. `expired` → back to available |
 | `POST /api/release` | From the cancel page: expires the Stripe session and frees the piece immediately |
 | `GET /api/status` | `{ id: "available" \| "sold" }`, uncached (reserved shows as sold) |
-| `POST /api/contact` | Validates (all fields + enquiry type required), rate-limits, emails Sophie (reply-to = sender), then sends the auto-reply template mapped to the chosen enquiry type (or the away message) |
+| `POST /api/contact` | Validates (all fields + enquiry type required), rate-limits, emails Sophie with pictures of any designs they picked (reply-to = sender), then sends the auto-reply template mapped to the chosen enquiry type (or the away message) |
 
 ## Setting up the services
 

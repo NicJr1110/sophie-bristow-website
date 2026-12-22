@@ -9,7 +9,8 @@ export type GalleryItem = {
   id: string;
   title?: string;
   pic: Pic;
-  /** Flash / Mark Making: link to the contact form about this piece. */
+  /** Flash / Mark Making: this design's reference and its link to the contact form. */
+  ref?: string;
   enquireHref?: string;
   // Shop only
   price?: number;
@@ -89,49 +90,6 @@ export async function getNav(): Promise<NavItem[]> {
   return NAV.filter((item) => showShop || item.href !== '/shop/').map((item) => ({ href: item.href, label: text[item.text] }));
 }
 
-/* ---------- Landing page choices ---------- */
-
-export type Choice = { label: string; href: string; subtitle: string };
-
-// Shown until Sophie writes her own (Flash page / Mark Making page → "Card subtitle" in the Studio).
-const DEFAULT_SUBTITLES = {
-  flash: 'Browse available artworks ready for purchase.',
-  markMaking: 'Commission a unique artwork created specifically for your space.',
-};
-
-/** The two cards on the landing page: Flash and Mark Making, each with a short subtitle. */
-export async function getLandingChoices(): Promise<Choice[]> {
-  const doc = hasSanity
-    ? await query<{
-        flash?: string;
-        markMaking?: string;
-        // Earlier versions kept these two in Site settings; still read so nothing is lost.
-        legacy?: { flashSubtitle?: string; markMakingSubtitle?: string };
-      } | null>(
-        `{
-          "flash": *[_id == $flash][0].subtitle,
-          "markMaking": *[_id == $markMaking][0].subtitle,
-          "legacy": *[_id == $settings][0]{ flashSubtitle, markMakingSubtitle }
-        }`,
-        { flash: DOC_IDS.flash, markMaking: DOC_IDS.markMaking, settings: DOC_IDS.settings },
-      )
-    : null;
-  const text = await getSiteText();
-  const label = (href: string) => pageName(text, href);
-  return [
-    {
-      label: label('/flash/'),
-      href: '/flash/',
-      subtitle: doc?.flash || doc?.legacy?.flashSubtitle || DEFAULT_SUBTITLES.flash,
-    },
-    {
-      label: label('/mark-making/'),
-      href: '/mark-making/',
-      subtitle: doc?.markMaking || doc?.legacy?.markMakingSubtitle || DEFAULT_SUBTITLES.markMaking,
-    },
-  ];
-}
-
 /* ---------- Galleries (Flash, Mark Making) ---------- */
 
 type GalleryDoc = {
@@ -143,7 +101,6 @@ type GalleryDoc = {
 
 /** A gallery image as the contact form refers to it: "<page id>:<image key>", e.g. "page-flash:3f9a1c". */
 export const pieceRef = (pageId: string, key: string) => `${pageId}:${key}`;
-export const PIECE_REF_RE = /^(page-[a-z0-9-]{1,40}):([A-Za-z0-9_-]{1,64})$/;
 
 /** The contact link for a piece, with the page's enquiry type (Studio → page → "Enquiry type") chosen. */
 export function enquireHref(pageId: string, key: string, enquiryType?: string): string {
@@ -156,21 +113,32 @@ export function enquireHref(pageId: string, key: string, enquiryType?: string): 
 /** A gallery page's images and intro. `title` is the page's name (from Site text). */
 export async function getGallery(docId: string, title: string): Promise<Gallery> {
   if (!hasSanity) return sampleGallery(docId, title);
-  const doc = await query<GalleryDoc | null>(
-    `*[_id == $id][0]{ introText, "enquiryType": enquiryType._ref, images }`,
-    { id: docId },
-  );
+  const [doc, types] = await Promise.all([
+    query<GalleryDoc | null>(`*[_id == $id][0]{ introText, "enquiryType": enquiryType._ref, images }`, { id: docId }),
+    getEnquiryTypes(),
+  ]);
+  // Until Sophie picks an enquiry type on the Flash page, use her tattoo one if there is one,
+  // so Enquire goes straight to the form. (Also covers a type she has since deleted.)
+  const chosen = types.find((t) => t.id === doc?.enquiryType)?.id;
+  const enquiryType = chosen ?? (docId === DOC_IDS.flash ? types.find((t) => /tattoo/i.test(t.label))?.id : undefined);
   const items: GalleryItem[] = [];
   for (const img of doc?.images ?? []) {
     const pic = picFromSanity(img, img.title ?? '');
-    if (pic) items.push({ id: img._key, title: img.title, pic, enquireHref: enquireHref(docId, img._key, doc?.enquiryType) });
+    if (!pic) continue;
+    items.push({
+      id: img._key,
+      title: img.title,
+      pic,
+      ref: pieceRef(docId, img._key),
+      enquireHref: enquireHref(docId, img._key, enquiryType),
+    });
   }
   return { title, intro: doc?.introText ?? '', items };
 }
 
 export type Piece = { ref: string; page: string; title: string; thumb: string };
 
-/** Every Flash and Mark Making image, for the contact form's "about this piece" reference. */
+/** Every Flash and Mark Making image, for the contact form's list of chosen designs. */
 export async function getEnquirePieces(): Promise<Piece[]> {
   const text = await getSiteText();
   const pages = [
@@ -307,7 +275,8 @@ function sampleGallery(docId: string, title: string): Gallery {
       id: `${slug}-${i}`,
       title: '',
       pic: picPlaceholder(`${slug}-${i}`, `${title} placeholder ${i + 1}`),
-      enquireHref: enquireHref(docId, `${slug}-${i}`),
+      ref: pieceRef(docId, `${slug}-${i}`),
+      enquireHref: enquireHref(docId, `${slug}-${i}`, docId === DOC_IDS.flash ? 'sample-tattoo' : 'sample-other'),
     })),
   };
 }

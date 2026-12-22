@@ -3,7 +3,7 @@ import { SANITY } from './config';
 /** A picture the components can render at any width, whatever its source. */
 export type Pic = {
   alt: string;
-  /** Square crop for grid tiles (respects the Sanity hotspot). */
+  /** A4 portrait crop for grid tiles (respects the Sanity hotspot). */
   thumb: (w: number) => string;
   /** Uncropped, for the lightbox. */
   full: (w: number) => string;
@@ -20,6 +20,9 @@ export type SanityImage = {
 export const THUMB_WIDTHS = [400, 800, 1200];
 export const FULL_WIDTH = 2400;
 
+/** Gallery tiles are the shape of an upright A4 sheet, 210 × 297. Matches --tile-ratio in global.css. */
+export const tileHeight = (w: number) => Math.round((w * 297) / 210);
+
 function parseRef(ref: string) {
   // image-<id>-<width>x<height>-<ext>
   const [, id, dims, ext] = ref.split('-');
@@ -29,15 +32,15 @@ function parseRef(ref: string) {
 
 export function sanityImageUrl(
   image: SanityImage | undefined,
-  opts: { w: number; square?: boolean; q?: number },
+  opts: { w: number; tile?: boolean; q?: number },
 ): string {
   const ref = image?.asset?._ref;
   if (!ref) return '';
   const { id, dims, ext, width, height } = parseRef(ref);
   const p = new URLSearchParams({ w: String(opts.w), auto: 'format', q: String(opts.q ?? 80) });
 
-  if (opts.square) {
-    p.set('h', String(opts.w));
+  if (opts.tile) {
+    p.set('h', String(tileHeight(opts.w)));
     p.set('fit', 'crop');
     if (image!.hotspot) {
       p.set('crop', 'focalpoint');
@@ -62,7 +65,7 @@ export function picFromSanity(image: SanityImage | undefined, fallbackAlt = ''):
   if (!image?.asset?._ref) return null;
   return {
     alt: image.alt || fallbackAlt,
-    thumb: (w) => sanityImageUrl(image, { w, square: true }),
+    thumb: (w) => sanityImageUrl(image, { w, tile: true }),
     full: (w) => sanityImageUrl(image, { w }),
   };
 }
@@ -71,11 +74,10 @@ export function picFromSanity(image: SanityImage | undefined, fallbackAlt = ''):
 export function picPlaceholder(seed: string, alt: string): Pic {
   return {
     alt,
-    thumb: (w) => `https://picsum.photos/seed/${seed}/${w}/${w}`,
+    thumb: (w) => `https://picsum.photos/seed/${seed}/${w}/${tileHeight(w)}`,
     full: (w) => `https://picsum.photos/seed/${seed}/${w}/${Math.round(w * 0.75)}`,
   };
 }
-
 
 export function srcset(pic: Pic): string {
   return THUMB_WIDTHS.map((w) => `${pic.thumb(w)} ${w}w`).join(', ');

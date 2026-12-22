@@ -14,13 +14,17 @@ const FIELDS: Field[] = [
   { name: 'navAbout', title: 'About (the bio page)', group: 'pages' },
   { name: 'navContact', title: 'Contact', group: 'pages' },
 
-  // Landing page and shop chooser
-  { name: 'tagline', title: 'Line under your name', group: 'landing', description: 'Shown under "Sophie Bristow" on the landing page and the shop chooser.' },
+  // Shop chooser
+  { name: 'tagline', title: 'Line under your name', group: 'landing', description: 'Shown under "Sophie Bristow" on the shop chooser page.' },
   { name: 'browseLabel', title: '"Browse" on the cards', group: 'landing' },
   { name: 'shopAllLabel', title: 'Link to the whole shop', group: 'landing', description: 'Bottom-left of the shop chooser page.' },
 
   // Galleries
   { name: 'enquireLabel', title: 'Enquire button', group: 'galleries', description: 'On each Flash and Mark Making image.' },
+  { name: 'addLabel', title: 'Enquire button once an enquiry is started', group: 'galleries', description: 'When someone comes back to add more designs.' },
+  { name: 'addedLabel', title: 'On a design that\u2019s been added', group: 'galleries' },
+  { name: 'continueLabel', title: 'Link back to the enquiry', group: 'galleries', description: 'The number of designs is added after it, e.g. "Continue enquiry (3)".' },
+  { name: 'enquiryFull', title: 'When no more designs can be added', group: 'galleries', description: 'One enquiry can hold 12 designs.' },
   { name: 'swipeHint', title: 'Swipe hint', group: 'galleries', description: 'Shown once on phones and tablets when a picture is first opened large.' },
   { name: 'emptyGallery', title: 'When a page has no images yet', group: 'galleries' },
 
@@ -35,7 +39,8 @@ const FIELDS: Field[] = [
   // Contact form
   { name: 'aboutLabel', title: 'Before the chosen enquiry type', group: 'contact', description: 'e.g. "About: tattoo"' },
   { name: 'changeLabel', title: 'Change enquiry type link', group: 'contact' },
-  { name: 'removeLabel', title: 'Remove the attached image link', group: 'contact' },
+  { name: 'removeLabel', title: 'Remove a design link', group: 'contact' },
+  { name: 'addMoreLabel', title: 'Add more designs', group: 'contact', description: 'Followed by links to Flash and Mark Making.' },
   { name: 'nameLabel', title: 'Name label', group: 'contact' },
   { name: 'emailLabel', title: 'Email label', group: 'contact' },
   { name: 'messagePlaceholder', title: 'Message box hint', group: 'contact' },
@@ -65,7 +70,7 @@ export const siteText = defineType({
   type: 'document',
   groups: [
     { name: 'pages', title: 'Page names', default: true },
-    { name: 'landing', title: 'Landing page' },
+    { name: 'landing', title: 'Shop chooser' },
     { name: 'galleries', title: 'Galleries' },
     { name: 'shop', title: 'Shop' },
     { name: 'contact', title: 'Contact form' },
@@ -81,7 +86,7 @@ export const siteText = defineType({
       group: f.group,
       description:
         f.group === 'pages'
-          ? 'Used in the menus, the browser tab and the landing page cards.'
+          ? 'Used in the menus, the browser tab and on the landing page.'
           : f.description,
       initialValue: SITE_TEXT_DEFAULTS[f.name],
       validation: (r) => r.required().warning(`Empty: the site will show "${SITE_TEXT_DEFAULTS[f.name]}".`),

@@ -12,7 +12,7 @@ export const artwork = defineType({
       name: 'image',
       type: 'image',
       options: { hotspot: true },
-      description: 'Upload a big original. Drag the hotspot to choose what stays in view on the square thumbnail.',
+      description: 'Upload a big original. Drag the hotspot to choose what stays in view on the upright (A4-shaped) thumbnail.',
       fields: [
         defineField({
           name: 'alt',

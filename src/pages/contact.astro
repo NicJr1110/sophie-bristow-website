@@ -3,36 +3,46 @@
 //   1. What's it about? The enquiry types as a big lowercase list, like the landing menu.
 //   2. The form: "name" and "email" on underlined lines, then a message area. Each enquiry
 //      type has its own auto-reply template and inbox in Sanity.
-// Arriving from "Enquire" on a Flash or Mark Making image (?piece=…&about=…), the type is
-// already chosen and a thumbnail shows which piece will be sent to Sophie with the message.
+// Arriving from "Enquire" on a Flash or Mark Making design (?piece=…&about=…), the type is
+// already chosen and the design is listed at the top. They can go back and add more from
+// either page; the list and whatever they've typed are kept meanwhile (src/lib/enquiry.ts).
 import Base from '../layouts/Base.astro';
 import Boil from '../components/Boil.astro';
 import { getEnquirePieces, getEnquiryTypes, getSiteText, pageName } from '../lib/content';
 
 const [enquiryTypes, pieces, text] = await Promise.all([getEnquiryTypes(), getEnquirePieces(), getSiteText()]);
 const name = pageName(text, '/contact/');
-// Thumbnails and names for the "about this piece" reference, keyed by piece. "<" is escaped
+// Pictures and names for the list of chosen designs, keyed by reference. "<" is escaped
 // so nothing in a title can close the script tag.
 const piecesJson = JSON.stringify(Object.fromEntries(pieces.map((p) => [p.ref, p]))).replace(/</g, '\\u003c');
 // With one type (or none) there's nothing to choose, so go straight to the form.
 const choose = enquiryTypes.length > 1;
 const only = enquiryTypes.length === 1 ? enquiryTypes[0] : null;
-const LINE_COUNT = 17;
+const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pageName(text, href) }));
 ---
 
 <Base title={name} showSplash={false}>
   <h1 class="sr-only">{name}</h1>
   <script type="application/json" id="enquire-pieces" set:html={piecesJson}></script>
 
-  <!-- The piece they pressed Enquire on (filled in by the script below) -->
-  <div class="lined-ref" hidden>
-    <img alt="" width="64" height="64" />
-    <p>
-      <small class="lined-ref-page"></small>
-      <span class="lined-ref-title"></span>
+  <!-- The designs they're asking about (filled in by the script below) -->
+  <section class="designs" aria-label="Designs in this enquiry" hidden>
+    <ul class="designs-list"></ul>
+    <p class="designs-more">
+      <span>{text.addMoreLabel}</span>
+      {morePages.map((p) => (
+        <a href={p.href}>{p.label.toLowerCase()}</a>
+      ))}
     </p>
-    <button class="lined-ref-remove" type="button">{text.removeLabel}</button>
-  </div>
+    <template>
+      <li class="design">
+        <img alt="" width="96" height="136" />
+        <span class="design-name"></span>
+        <span class="design-page"></span>
+        <button class="design-remove" type="button">{text.removeLabel}</button>
+      </li>
+    </template>
+  </section>
 
   {choose && (
     <div class="enquiry-pick">
@@ -54,7 +64,6 @@ const LINE_COUNT = 17;
 
   <form id="contact-form" class="lined-form" method="post" action="/api/contact" hidden={choose}>
     <input type="hidden" name="enquiryType" value={only?.id ?? ''} />
-    <input type="hidden" name="piece" value="" />
 
     {choose && (
       <p class="lined-about">
@@ -97,35 +106,12 @@ const LINE_COUNT = 17;
   </div>
 </Base>
 
-<script define:vars={{ LINE_COUNT }}>
-  // Hovering an enquiry type draws one of Sophie's lines under it, picked at random.
-  const pad = (n) => String(n).padStart(2, '0');
-  let last = 0;
-  const nextLine = () => {
-    let n;
-    do n = 1 + Math.floor(Math.random() * LINE_COUNT);
-    while (n === last);
-    last = n;
-    return `url('/marks/lines/line-${pad(n)}.png')`;
-  };
-  document.querySelectorAll('.enquiry-pick .drawn-item').forEach((li) => {
-    const draw = () => {
-      if (li.classList.contains('is-drawn')) return;
-      li.style.setProperty('--line', nextLine());
-      li.classList.add('is-drawn');
-    };
-    const undraw = () => {
-      if (li.matches(':hover') || li.contains(document.activeElement)) return;
-      li.classList.remove('is-drawn');
-    };
-    li.addEventListener('mouseenter', draw);
-    li.addEventListener('focusin', draw);
-    li.addEventListener('mouseleave', undraw);
-    li.addEventListener('focusout', () => setTimeout(undraw));
-  });
-</script>
-
 <script>
+  import { drawLinesOnHover } from '../lib/drawnLines';
+  import { addPiece, clearEnquiry, getDraft, getPieces, MAX_PIECES, removePiece, saveDraft, setPieces } from '../lib/enquiry';
+
+  drawLinesOnHover(document.querySelectorAll<HTMLElement>('.enquiry-pick .drawn-item'));
+
   const form = document.getElementById('contact-form') as HTMLFormElement;
   const pick = document.querySelector<HTMLElement>('.enquiry-pick');
   const typeInput = form.querySelector<HTMLInputElement>('input[name=enquiryType]')!;
@@ -135,13 +121,14 @@ const LINE_COUNT = 17;
   const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
   const message = form.querySelector<HTMLTextAreaElement>('textarea[name=message]')!;
   const count = form.querySelector<HTMLElement>('.char-count')!;
-  const pieceInput = form.querySelector<HTMLInputElement>('input[name=piece]')!;
-  const ref = document.querySelector<HTMLElement>('.lined-ref')!;
+  const designs = document.querySelector<HTMLElement>('.designs')!;
+  const designsList = designs.querySelector<HTMLElement>('.designs-list')!;
+  const designTemplate = designs.querySelector('template')!;
 
   type Piece = { ref: string; page: string; title: string; thumb: string };
   const pieces: Record<string, Piece> = JSON.parse(document.getElementById('enquire-pieces')?.textContent || '{}');
 
-  /** Change one value in the address, keeping the others (so the piece survives step changes). */
+  /** Change one value in the address, keeping the others. */
   const withParam = (name: string, value: string | null) => {
     const p = new URLSearchParams(location.search);
     if (value === null) p.delete(name);
@@ -150,31 +137,61 @@ const LINE_COUNT = 17;
     return q ? `?${q}` : location.pathname;
   };
 
-  // "About this piece": shown when they came from Enquire on an image Sophie still has.
-  const showPiece = () => {
-    const piece = pieces[new URLSearchParams(location.search).get('piece') ?? ''];
-    ref.hidden = !piece;
-    pieceInput.value = piece?.ref ?? '';
-    if (!piece) return;
-    ref.querySelector('img')!.src = piece.thumb;
-    ref.querySelector('.lined-ref-page')!.textContent = piece.page;
-    ref.querySelector('.lined-ref-title')!.textContent = piece.title;
+  // The designs they've picked, each with its picture and a way to take it off.
+  const showDesigns = () => {
+    // Anything Sophie has since removed quietly drops off the list.
+    const chosen = getPieces().filter((ref) => pieces[ref]);
+    setPieces(chosen);
+    designs.hidden = chosen.length === 0;
+    designs.querySelector<HTMLElement>('.designs-more')!.hidden = chosen.length >= MAX_PIECES;
+    designsList.replaceChildren(
+      ...chosen.map((ref) => {
+        const li = (designTemplate.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+        const { thumb, title, page } = pieces[ref];
+        const remove = li.querySelector<HTMLButtonElement>('.design-remove')!;
+        li.querySelector('img')!.src = thumb;
+        li.querySelector('.design-name')!.textContent = title;
+        li.querySelector('.design-page')!.textContent = page;
+        remove.setAttribute('aria-label', `${remove.textContent}: ${title}`);
+        remove.addEventListener('click', () => {
+          const i = getPieces().indexOf(ref);
+          removePiece(ref);
+          showDesigns();
+          const rest = designsList.querySelectorAll<HTMLButtonElement>('.design-remove');
+          (rest[Math.min(i, rest.length - 1)] ?? form.querySelector<HTMLInputElement>('input[name=name]'))?.focus();
+        });
+        return li;
+      }),
+    );
   };
-  ref.querySelector('.lined-ref-remove')!.addEventListener('click', () => {
+
+  // Just pressed Enquire: put that design on the list, then drop it from the address so a
+  // refresh doesn't bring it back after it's been removed.
+  const arrivedWith = new URLSearchParams(location.search).get('piece');
+  if (arrivedWith) {
+    if (pieces[arrivedWith]) addPiece(arrivedWith);
     history.replaceState(null, '', withParam('piece', null));
-    showPiece();
-    form.querySelector<HTMLTextAreaElement>('textarea')?.focus();
-  });
+  }
+
+  // Pick up where they left off if they went to add another design part-way through.
+  const fields = { name: 'input[name=name]', email: 'input[name=email]', message: 'textarea[name=message]' } as const;
+  const draft = getDraft();
+  for (const [key, selector] of Object.entries(fields) as [keyof typeof fields, string][]) {
+    const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+    if (draft[key] && !field.value) field.value = draft[key];
+    field.addEventListener('input', () => saveDraft({ [key]: field.value }));
+  }
 
   // Step 1 → step 2. The choice goes in the URL (?about=…) so Back returns to the list.
   const showStep = () => {
-    showPiece();
+    showDesigns();
     if (!pick) return;
     const id = new URLSearchParams(location.search).get('about');
     const btn = id ? pick.querySelector<HTMLButtonElement>(`[data-type="${CSS.escape(id)}"]`) : null;
     pick.hidden = Boolean(btn);
     form.hidden = !btn;
     typeInput.value = btn?.dataset.type ?? '';
+    saveDraft({ type: typeInput.value });
     if (aboutLabel) aboutLabel.textContent = (btn?.dataset.label ?? '').toLowerCase();
     return btn;
   };
@@ -186,14 +203,18 @@ const LINE_COUNT = 17;
     }),
   );
   form.querySelector('.lined-change')?.addEventListener('click', () => {
+    const was = typeInput.value;
     history.pushState(null, '', withParam('about', null));
     showStep();
-    pick?.querySelector<HTMLButtonElement>(`[data-type="${CSS.escape(typeInput.value || '')}"]`)?.focus();
+    pick?.querySelector<HTMLButtonElement>(`[data-type="${CSS.escape(was)}"]`)?.focus();
   });
   addEventListener('popstate', showStep);
+  addEventListener('pageshow', (e) => e.persisted && showStep()); // back from adding more designs
   showStep();
 
-  message.addEventListener('input', () => (count.textContent = `${message.value.length} / 2000`));
+  const showCount = () => (count.textContent = `${message.value.length} / 2000`);
+  message.addEventListener('input', showCount);
+  showCount();
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -207,12 +228,14 @@ const LINE_COUNT = 17;
       const res = await fetch('/api/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), pieces: getPieces() }),
       });
       if (!res.ok) throw new Error(String(res.status));
       // Happy path: the form goes, leaving "Sent", the thank-you and the flowers.
+      clearEnquiry();
+      form.reset();
       form.hidden = true;
-      ref.hidden = true;
+      designs.hidden = true;
       success.hidden = false;
       window.scrollTo({ top: 0 });
       success.focus({ preventScroll: true });

@@ -1,45 +1,19 @@
 ---
-// The editorial frame for the landing page and the shop chooser: Sophie's name and mark at
-// the top, the page's cards in the middle, Shop bottom-left and Contact (with boiling grass)
-// bottom-right. On the landing page, the grass first plays large in the middle of the
-// screen, then travels down into the Contact link (once per browser session).
+// The editorial frame for the shop chooser: Sophie's name and mark at the top, the page's
+// cards in the middle, a shop link bottom-left and Contact (with boiling grass) bottom-right.
 import { SITE_NAME } from '../lib/config';
 import { getSiteText, pageName } from '../lib/content';
 import Boil from './Boil.astro';
 
 interface Props {
-  shopHref?: string;
-  shopLabel?: string;
-  showShopLink?: boolean;
-  /** The landing page plays the grass intro. */
-  landing?: boolean;
+  shopHref: string;
+  shopLabel: string;
 }
 const text = await getSiteText();
-const { shopHref = '/shop-options/', shopLabel = pageName(text, '/shop/'), showShopLink = true, landing = false } = Astro.props;
+const { shopHref, shopLabel } = Astro.props;
 ---
 
-{landing && (
-  <script is:inline>
-    // Decide before the page paints whether the intro will play, so the content can wait for
-    // it. Without JavaScript (or with reduced motion, or once seen) nothing is hidden.
-    (function () {
-      var key = 'sophie-bristow:landing-intro-seen';
-      try {
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches || sessionStorage.getItem(key)) return;
-        sessionStorage.setItem(key, '1');
-      } catch (e) {}
-      document.documentElement.classList.add('landing-intro');
-      // Safety net: never leave the page hidden if the intro script doesn't run.
-      setTimeout(function () {
-        document.documentElement.classList.remove('landing-intro');
-      }, 6000);
-    })();
-  </script>
-)}
-
-<div class:list={['simple-site-page', { 'simple-landing': landing }]}>
-  {landing && <Boil set="grass" class="simple-grass-intro" />}
-
+<div class="simple-site-page">
   <header class="simple-brand">
     <div class="simple-brand-copy">
       <h1>{SITE_NAME}</h1>
@@ -55,56 +29,17 @@ const { shopHref = '/shop-options/', shopLabel = pageName(text, '/shop/'), showS
   </div>
 
   <nav class="simple-bottom-links" aria-label="More">
-    {showShopLink && (
-      <a class="simple-text-link simple-shop-link" href={shopHref}>
-        <svg class="simple-shop-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M2.5 3h2.2l2.1 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.5L21 7H6" />
-          <circle cx="9.5" cy="19.5" r="1.25" />
-          <circle cx="18" cy="19.5" r="1.25" />
-        </svg>
-        <span>{shopLabel}</span>
-      </a>
-    )}
+    <a class="simple-text-link simple-shop-link" href={shopHref}>
+      <svg class="simple-shop-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M2.5 3h2.2l2.1 11.1a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 1.9-1.5L21 7H6" />
+        <circle cx="9.5" cy="19.5" r="1.25" />
+        <circle cx="18" cy="19.5" r="1.25" />
+      </svg>
+      <span>{shopLabel}</span>
+    </a>
     <a class="simple-text-link simple-contact-link" href="/contact/">
       <Boil set="grass" play="hover" class="simple-grass" />
       <span>{pageName(text, '/contact/')}</span>
     </a>
   </nav>
 </div>
-
-<script>
-  // The landing intro (does nothing on other pages, or when the intro isn't playing): the
-  // grass boils in the middle of the screen, then travels into the Contact link
-  // (laptops) or fades out (smaller screens), and the rest of the page arrives.
-  const PLAY_FOR = 2300; // ms of boiling before it moves
-  const root = document.documentElement;
-  const intro = document.querySelector<HTMLElement>('.simple-grass-intro');
-  const target = document.querySelector<HTMLElement>('.simple-contact-link .simple-grass');
-
-  const finish = () => root.classList.remove('landing-intro');
-
-  if (!root.classList.contains('landing-intro') || !intro || !target) {
-    finish();
-  } else {
-    setTimeout(() => {
-      intro.style.animationPlayState = 'paused';
-      const motion = matchMedia('(min-width: 1025px)').matches
-        ? (() => {
-            // Fly from the middle into the Contact grass, landing at exactly its size.
-            const from = intro.getBoundingClientRect();
-            const to = target.getBoundingClientRect();
-            return intro.animate(
-              [
-                { transform: 'none' },
-                {
-                  transform: `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width})`,
-                },
-              ],
-              { duration: 1650, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' },
-            );
-          })()
-        : intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' });
-      motion.onfinish = finish;
-    }, PLAY_FOR);
-  }
-</script>

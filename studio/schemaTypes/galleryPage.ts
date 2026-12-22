@@ -6,16 +6,14 @@ export const galleryPage = defineType({
   type: 'document',
   fields: [
     // The page's name now lives in Site text → Page names (one place for the menus, tab titles
-    // and landing cards). Kept here, hidden, so earlier content isn't lost.
+    // and landing page). Kept here, hidden, so earlier content isn't lost.
     defineField({ name: 'title', type: 'string', hidden: true }),
     defineField({
       name: 'subtitle',
-      title: 'Card subtitle',
       type: 'string',
-      description: 'One short line shown under this page\'s name on the landing page.',
-      validation: (r) => r.max(90),
-      // The shop's cards take their subtitles from the shop tags instead
-      hidden: ({ document }) => Boolean(document?._id?.endsWith('page-artwork')),
+      // The landing page used to show this on a card; it's now a plain menu. Kept, hidden, so
+      // what Sophie wrote isn't lost.
+      hidden: true,
     }),
     defineField({
       name: 'introText',
@@ -30,7 +28,7 @@ export const galleryPage = defineType({
       type: 'reference',
       to: [{ type: 'enquiryType' }],
       description:
-        'When someone presses "Enquire" on one of these images, the contact form opens with this enquiry type already chosen (e.g. Tattoo for Flash). Leave empty to let them choose.',
+        'When someone presses "Enquire" on one of these images, the contact form opens with this enquiry type already chosen (e.g. Tattoo for Flash). Left empty, Flash uses your tattoo enquiry type and Mark Making lets them choose.',
       hidden: ({ document }) => Boolean(document?._id?.endsWith('page-artwork')),
     }),
     defineField({

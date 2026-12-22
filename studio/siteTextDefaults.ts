@@ -5,20 +5,24 @@
  * Shared by the Studio (studio/schemaTypes/siteText.ts) and the site (src/lib/content.ts).
  */
 export const SITE_TEXT_DEFAULTS = {
-  // Menu and page names (also the browser tab title and the landing cards)
+  // Menu and page names (also the browser tab title and the landing page menu)
   navFlash: 'Flash',
   navMarkMaking: 'Mark Making',
   navShop: 'Shop',
   navAbout: 'About',
   navContact: 'Contact',
 
-  // Landing page and shop chooser
+  // Shop chooser
   tagline: 'Artist based in Bristol',
   browseLabel: 'Browse',
   shopAllLabel: 'Shop all',
 
   // Flash and Mark Making galleries
   enquireLabel: 'Enquire',
+  addLabel: 'Add to enquiry',
+  addedLabel: 'Added',
+  continueLabel: 'Continue enquiry',
+  enquiryFull: 'That\u2019s the most designs one enquiry can hold.',
   swipeHint: 'Swipe',
   emptyGallery: 'Nothing here yet. Check back soon.',
 
@@ -34,6 +38,7 @@ export const SITE_TEXT_DEFAULTS = {
   aboutLabel: 'About:',
   changeLabel: 'change',
   removeLabel: 'remove',
+  addMoreLabel: 'add more',
   nameLabel: 'name',
   emailLabel: 'email',
   messagePlaceholder: 'start typing here…',

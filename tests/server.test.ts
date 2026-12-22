@@ -120,25 +120,41 @@ test('enquiries go to the type\'s own inbox, else the main one', () => {
   assert.equal(pickRecipient(null, main), main);
 });
 
-import { parsePieceRef, pieceForEmail } from '../server/piece.ts';
+import { findPieces, MAX_PIECES, parsePieceRefs, piecesForEmail } from '../server/piece.ts';
+import { MAX_PIECES as BROWSER_MAX } from '../src/lib/enquiry.ts';
 
-test('piece reference: only well-formed gallery references are accepted', () => {
-  assert.deepEqual(parsePieceRef('page-flash:3f9a1c'), { page: 'page-flash', key: '3f9a1c' });
-  assert.deepEqual(parsePieceRef('page-mark-making:a_B-9'), { page: 'page-mark-making', key: 'a_B-9' });
-  for (const bad of ['', 'flash:abc', 'page-flash:', 'page-flash:a b', 'drafts.page-flash:abc', 'page-flash:abc"<x>', 42, null]) {
-    assert.equal(parsePieceRef(bad), null, String(bad));
-  }
+test('designs: only well-formed references are accepted, without repeats, up to the limit', () => {
+  assert.deepEqual(parsePieceRefs(['page-flash:3f9a1c', 'page-mark-making:a_B-9', 'page-flash:3f9a1c']), [
+    { page: 'page-flash', key: '3f9a1c' },
+    { page: 'page-mark-making', key: 'a_B-9' },
+  ]);
+  const bad = ['', 'flash:abc', 'page-flash:', 'page-flash:a b', 'drafts.page-flash:abc', 'page-flash:abc"<x>', 42, null, {}];
+  assert.deepEqual(parsePieceRefs(bad), []);
+  assert.deepEqual(parsePieceRefs(undefined), []);
+  assert.equal(parsePieceRefs(Array.from({ length: 50 }, (_, i) => `page-flash:k${i}`)).length, MAX_PIECES);
+  assert.equal(BROWSER_MAX, MAX_PIECES);
 });
 
-test('piece in the email: escaped, Sanity images only, nothing if it has gone', () => {
-  const url = 'https://cdn.sanity.io/images/p/production/abc-800x600.jpg';
-  const p = pieceForEmail({ page: 'Flash', image: { title: 'Wolf <& flowers>', url } })!;
-  assert.equal(p.name, 'Flash: Wolf <& flowers>');
-  assert.match(p.html, /Wolf &lt;&amp; flowers&gt;/);
-  assert.match(p.html, /abc-800x600\.jpg\?w=480&amp;auto=format/);
-  assert.match(p.text, /About this piece: Wolf <& flowers> \(Flash\)\nhttps:\/\/cdn\.sanity\.io/);
-  assert.equal(pieceForEmail({ page: 'Flash', image: { title: 'x', url: 'https://evil.example/x.jpg' } }), null);
-  assert.equal(pieceForEmail({ page: 'Flash', image: null }), null);
-  assert.equal(pieceForEmail(null), null);
-  assert.equal(pieceForEmail({ page: 'Flash', image: { alt: 'Snake', url } })!.name, 'Flash: Snake');
+const url = (n: string) => `https://cdn.sanity.io/images/p/production/${n}-800x600.jpg`;
+const pages = [
+  { _id: 'page-flash', name: 'Flash', images: [{ _key: 'a', title: 'Wolf <& flowers>', url: url('wolf') }, { _key: 'b', alt: 'Snake', url: url('snake') }, { _key: 'x', title: 'Bad', url: 'https://evil.example/x.jpg' }] },
+  { _id: 'page-mark-making', name: 'Mark Making', images: [{ _key: 'a', title: 'Mark 1', url: url('mark') }] },
+];
+
+test('designs: found in the order picked, from the right page; missing or foreign images dropped', () => {
+  const refs = parsePieceRefs(['page-mark-making:a', 'page-flash:b', 'page-flash:x', 'page-flash:gone', 'page-other:a', 'page-flash:a']);
+  assert.deepEqual(findPieces(refs, pages).map((p) => `${p.page}: ${p.name}`), ['Mark Making: Mark 1', 'Flash: Snake', 'Flash: Wolf <& flowers>']);
+  assert.deepEqual(findPieces(refs, null), []);
+});
+
+test("designs in Sophie's email: every one listed with its page and picture, escaped", () => {
+  const several = piecesForEmail(findPieces(parsePieceRefs(['page-flash:a', 'page-mark-making:a']), pages))!;
+  assert.equal(several.summary, '2 designs');
+  assert.match(several.text, /About these 2 designs:\n1\. Wolf <& flowers> \(Flash\)\nhttps:.*wolf.*\n2\. Mark 1 \(Mark Making\)\nhttps:.*mark/);
+  assert.match(several.html, /1\. Wolf &lt;&amp; flowers&gt;/);
+  assert.equal(several.html.match(/<img /g)!.length, 2);
+  const one = piecesForEmail(findPieces(parsePieceRefs('page-flash:b'), pages))!;
+  assert.equal(one.summary, 'Flash: Snake');
+  assert.match(one.text, /^About this design:\nSnake \(Flash\)/);
+  assert.equal(piecesForEmail([]), null);
 });

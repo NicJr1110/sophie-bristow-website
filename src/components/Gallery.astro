@@ -1,5 +1,5 @@
 ---
-import { FULL_WIDTH, srcset } from '../lib/images';
+import { FULL_WIDTH, srcset, tileHeight } from '../lib/images';
 import { getSiteText, type GalleryItem } from '../lib/content';
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
 }
 const { items, shop = false } = Astro.props;
 const text = await getSiteText();
+const enquiries = items.some((item) => item.enquireHref);
 
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 const formatPrice = (p?: number) => (typeof p === 'number' ? gbp.format(p).replace(/\.00$/, '') : '');
@@ -28,6 +29,7 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
         data-alt={item.pic.alt}
         data-caption={item.title ?? ''}
         data-enquire={item.enquireHref}
+        data-ref={item.ref}
         aria-label={`View ${item.pic.alt || item.title || 'image'} larger`}
       >
         <img
@@ -36,16 +38,17 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
           sizes={sizes}
           alt={item.pic.alt}
           width="800"
-          height="800"
+          height={tileHeight(800)}
           loading={i < 6 ? 'eager' : 'lazy'}
           decoding="async"
         />
       </button>
 
-      {/* Laptops: a quiet shortcut in the corner on hover (touch screens use the enlarged view) */}
+      {/* Laptops: a quiet shortcut in the corner on hover (touch screens use the enlarged view).
+          Once an enquiry is started it adds and removes this design instead; see the script. */}
       {item.enquireHref && (
-        <a class="tile-enquire" href={item.enquireHref} aria-label={`${text.enquireLabel}: ${item.title || item.pic.alt || 'this piece'}`}>
-          {text.enquireLabel}
+        <a class="tile-enquire" href={item.enquireHref} data-enquire-ref={item.ref} data-name={item.title || item.pic.alt || 'this design'}>
+          <span>{text.enquireLabel}</span>
         </a>
       )}
 
@@ -63,6 +66,21 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
     </li>
   ))}
 </ul>
+
+{/* An enquiry is under way: how many designs so far, and the way back to it */}
+{enquiries && (
+  <div
+    class="enquiry-bar"
+    data-enquire={text.enquireLabel}
+    data-add={text.addLabel}
+    data-added={text.addedLabel}
+    data-continue={text.continueLabel}
+    hidden
+  >
+    <p class="enquiry-bar-note" role="status" hidden>{text.enquiryFull}</p>
+    <a class="enquiry-continue" href="/contact/">{text.continueLabel}</a>
+  </div>
+)}
 
 <!--
   Enlarged view: the pictures sit side by side in a strip that snaps to each one, so on touch
@@ -84,17 +102,83 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
       <p class="lb-count" aria-live="polite"></p>
       <p class="lb-caption"></p>
     </div>
-    <a class="lb-enquire" href="/contact/" hidden>
-      {text.enquireLabel}
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
-    </a>
+    <div class="lb-actions">
+      {enquiries && <a class="enquiry-continue" href="/contact/" hidden>{text.continueLabel}</a>}
+      <a class="lb-enquire" href="/contact/" hidden>
+        <span>{text.enquireLabel}</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
+      </a>
+    </div>
   </div>
 </dialog>
 
 <script>
+  import { addPiece, getDraft, getPieces, MAX_PIECES, removePiece } from '../lib/enquiry';
+
   const HINT_KEY = 'sophie-bristow:swipe-hint-seen';
   const MAX_DOTS = 12; // more than this and the dots become a long row; the count is enough
 
+  /* ---- Enquiring about one or several designs ----
+   * The first Enquire opens the contact form with that design. If they come back for more, the
+   * buttons add and remove designs on the spot, and a link leads back to the form. */
+  const bar = document.querySelector<HTMLElement>('.enquiry-bar');
+
+  const showEnquiry = () => {
+    if (!bar) return;
+    const chosen = getPieces();
+    const started = chosen.length > 0;
+    bar.hidden = !started;
+    document.querySelectorAll<HTMLAnchorElement>('[data-enquire-ref]').forEach((a) => {
+      const added = chosen.includes(a.dataset.enquireRef ?? '');
+      const label = (added ? bar.dataset.added : started ? bar.dataset.add : bar.dataset.enquire) ?? '';
+      a.classList.toggle('is-added', added);
+      a.querySelector('span')!.textContent = label;
+      a.setAttribute('aria-label', `${label}: ${a.dataset.name}`);
+      // With an enquiry under way it acts as an on/off button rather than a link.
+      if (started) {
+        a.setAttribute('role', 'button');
+        a.setAttribute('aria-pressed', String(added));
+      } else {
+        a.removeAttribute('role');
+        a.removeAttribute('aria-pressed');
+      }
+    });
+    // Back to the form with the type they chose, or this page's own.
+    const pageLink = document.querySelector<HTMLAnchorElement>('.tile-enquire')?.href;
+    const type = getDraft().type || (pageLink && new URL(pageLink).searchParams.get('about'));
+    document.querySelectorAll<HTMLAnchorElement>('.enquiry-continue').forEach((a) => {
+      a.hidden = !started;
+      a.href = type ? `/contact/?about=${encodeURIComponent(type)}` : '/contact/';
+      a.textContent = `${bar.dataset.continue} (${chosen.length})`;
+    });
+  };
+
+  const toggleDesign = (e: Event) => {
+    const a = e.currentTarget as HTMLAnchorElement;
+    const chosen = getPieces();
+    const note = bar?.querySelector<HTMLElement>('.enquiry-bar-note');
+    if (!bar || chosen.length === 0) return; // first one: follow the link to the form
+    e.preventDefault();
+    const ref = a.dataset.enquireRef ?? '';
+    const full = !chosen.includes(ref) && chosen.length >= MAX_PIECES;
+    if (note) note.hidden = !full;
+    if (full) return;
+    if (chosen.includes(ref)) removePiece(ref);
+    else addPiece(ref);
+    showEnquiry();
+  };
+  document.querySelectorAll<HTMLAnchorElement>('.tile-enquire, .lb-enquire').forEach((a) => {
+    a.addEventListener('click', toggleDesign);
+    a.addEventListener('keydown', (e) => {
+      if (e.key !== ' ' || a.getAttribute('role') !== 'button') return;
+      e.preventDefault();
+      a.click();
+    });
+  });
+  showEnquiry();
+  addEventListener('pageshow', showEnquiry); // coming back with the browser's Back button
+
+  /* ---- Enlarged view ---- */
   const dialog = document.querySelector<HTMLDialogElement>('dialog.lightbox');
   const tiles = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-gallery] .tile-open'));
 
@@ -131,6 +215,9 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
       caption.textContent = tile.dataset.caption ?? '';
       enquire.hidden = !tile.dataset.enquire;
       if (tile.dataset.enquire) enquire.href = tile.dataset.enquire;
+      enquire.dataset.enquireRef = tile.dataset.ref ?? '';
+      enquire.dataset.name = tile.dataset.alt || tile.dataset.caption || 'this design';
+      showEnquiry();
       if (current !== openedAt) hint.hidden = true; // they've moved on: they know
       load(current);
     };
