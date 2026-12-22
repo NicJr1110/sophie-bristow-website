@@ -1175,14 +1175,38 @@ h3 {
 
 /* ---------- Contact ---------- */
 
-/* Step 1: the enquiry types as a big list, lined up under the page's title (the first menu item
-   on laptops); hovering one draws one of Sophie's lines under the word. Fills the screen so
-   the grass sits at the foot of the content area. */
+/* The page is exactly one screen unless what's on it needs more: the list or the message area
+   takes up whatever height is left.
+   Everything on it shares one left edge, under the first menu item (or, with the burger menu,
+   under the page's title). On phones the form uses the full width instead, for room to type. */
+.channel:has(> .contact) {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 20px;
+}
+
+.contact {
+  /* the logo's width (326 × 400) plus the gap after it */
+  --menu-line: calc(var(--logo-h) * 0.815 + var(--header-gap));
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-left: var(--menu-line);
+}
+
+@media (max-width: 767px) {
+  .contact:has(.lined-form:not([hidden])),
+  .contact:has(.form-success:not([hidden])) {
+    padding-left: 0;
+  }
+}
+
+/* Step 1: the enquiry types as a big list; hovering one draws one of Sophie's lines under it */
 .enquiry-pick {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  min-height: calc(100svh - 300px);
 }
 
 .drawn-menu {
@@ -1193,8 +1217,7 @@ h3 {
 .drawn-list {
   list-style: none;
   margin: 0;
-  /* the logo's width (326 × 400) plus the gap after it */
-  padding: 0 0 0 calc(var(--logo-h) * 0.815 + var(--header-gap));
+  padding: 0;
 }
 
 .drawn-item {
@@ -1258,81 +1281,85 @@ h3 {
 .enquiry-grass {
   align-self: flex-end;
   margin: auto 0 0;
-  width: clamp(167px, 24vw, 289px);
+  /* smaller on short screens, so it always fits */
+  width: min(clamp(167px, 24vw, 289px), 30svh);
   opacity: 0.92;
 }
 
-/* The Flash and Mark Making designs going to Sophie with the message */
+/* The Flash and Mark Making designs going to Sophie with the message: just the pictures, with
+   "add more" beside the last one (or underneath when the row is full) */
 .designs {
-  margin: 0 0 30px;
+  --design-w: clamp(66px, 10svh, 104px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 24px;
+  margin: 0 0 26px;
 }
 
 .designs-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-  gap: 18px 14px;
-}
-
-@media (min-width: 768px) {
-  .designs-list {
-    grid-template-columns: repeat(auto-fill, 112px);
-    gap: 20px 18px;
-  }
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
 }
 
 .design {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-  font-size: 0.92rem;
-  line-height: 1.25;
+  position: relative;
+  width: var(--design-w);
 }
 
 .design img {
+  display: block;
   width: 100%;
   height: auto;
   aspect-ratio: var(--tile-ratio);
-  margin-bottom: 7px;
   object-fit: cover;
   box-shadow:
     0 1px 1.5px rgb(60 45 30 / 0.14),
     0 4px 10px -3px rgb(60 45 30 / 0.17);
 }
 
-.design-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.design-page {
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
+/* A small × on the corner, with a finger-sized area around it */
 .design-remove {
-  margin-left: -4px;
-  padding: 5px 4px;
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 0;
   background: none;
-  color: var(--muted);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.design-remove svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 3px 3px 15px 15px;
+  padding: 4px;
+  border-radius: 50%;
+  background: #fff;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+
+.design-remove:hover svg {
+  background: var(--accent);
+  stroke: var(--accent-text);
 }
 
 .designs-more {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 18px;
-  margin: 16px 0 0;
+  gap: 0 18px;
+  margin: 0;
   color: var(--muted);
 }
 
@@ -1349,10 +1376,11 @@ h3 {
 
 /* Step 2: no boxes, no fills, just thin lines */
 .lined-form {
+  flex: 1;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: clamp(16px, 2.8svh, 30px);
 }
 
 .lined-about {
@@ -1425,6 +1453,10 @@ h3 {
 }
 
 .lined-message {
+  flex: 1;
+  display: flex;
+  min-height: 150px;
+  max-height: 460px;
   position: relative;
   border-bottom: 1px solid var(--text);
 }
@@ -1432,6 +1464,7 @@ h3 {
 .lined-message textarea {
   display: block;
   width: 100%;
+  height: auto;
   padding-bottom: 8px;
   resize: none;
 }
@@ -1456,7 +1489,7 @@ h3 {
 
 @media (min-width: 1025px) {
   .lined-flower {
-    --flower-h: 250px;
+    --flower-h: min(250px, 100%);
     display: block;
     position: absolute;
     right: 0;
@@ -1483,7 +1516,7 @@ h3 {
 
 .lined-form .button {
   align-self: flex-start;
-  margin-top: 14px;
+  margin-top: 10px;
 }
 
 .char-count {
@@ -1506,7 +1539,7 @@ h3 {
 
 /* Sent: "Sent", the thank-you, and Sophie's three flowers centred at the bottom */
 .form-success:not([hidden]) {
-  min-height: calc(100svh - 150px);
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1761,7 +1794,8 @@ html:not(.landing-intro) .is-landing .splash {
 
 .simple-choice-card {
   min-width: 0;
-  min-height: clamp(300px, 38vw, 460px);
+  /* never so tall that the links at the bottom fall off the screen */
+  min-height: min(clamp(300px, 38vw, 460px), 36svh);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1896,7 +1930,7 @@ html:not(.landing-intro) .is-landing .splash {
   }
 
   .simple-choice-card {
-    min-height: 230px;
+    min-height: min(230px, 22svh);
   }
 
   .simple-choice-card h2 {

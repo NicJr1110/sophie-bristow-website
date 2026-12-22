@@ -22,6 +22,7 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
 ---
 
 <Base title={name} showSplash={false}>
+  <div class="contact">
   <h1 class="sr-only">{name}</h1>
   <script type="application/json" id="enquire-pieces" set:html={piecesJson}></script>
 
@@ -37,9 +38,9 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
     <template>
       <li class="design">
         <img alt="" width="96" height="136" />
-        <span class="design-name"></span>
-        <span class="design-page"></span>
-        <button class="design-remove" type="button">{text.removeLabel}</button>
+        <button class="design-remove" type="button" aria-label={text.removeLabel}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"></path></svg>
+        </button>
       </li>
     </template>
   </section>
@@ -83,7 +84,7 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
 
     <div class="lined-message">
       <label class="sr-only" for="contact-message">Message</label>
-      <textarea id="contact-message" name="message" rows="9" required maxlength="2000" placeholder={text.messagePlaceholder}
+      <textarea id="contact-message" name="message" rows="4" required maxlength="2000" placeholder={text.messagePlaceholder}
       ></textarea>
       <span class="char-count" aria-live="polite">0 / 2000</span>
       <!-- Wide screens only: Sophie's flower boils beside the message area, outside the content column -->
@@ -103,6 +104,7 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
     <p class="form-success-title">{text.sentTitle}</p>
     <p class="form-success-note">{text.sentMessage}</p>
     <img class="form-success-flowers" src="/splash-flower-sm.png" alt="" width="450" height="532" />
+  </div>
   </div>
 </Base>
 
@@ -125,7 +127,7 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
   const designsList = designs.querySelector<HTMLElement>('.designs-list')!;
   const designTemplate = designs.querySelector('template')!;
 
-  type Piece = { ref: string; page: string; title: string; thumb: string };
+  type Piece = { ref: string; page: string; title: string; thumb: string; type?: string };
   const pieces: Record<string, Piece> = JSON.parse(document.getElementById('enquire-pieces')?.textContent || '{}');
 
   /** Change one value in the address, keeping the others. */
@@ -149,10 +151,11 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
         const li = (designTemplate.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
         const { thumb, title, page } = pieces[ref];
         const remove = li.querySelector<HTMLButtonElement>('.design-remove')!;
-        li.querySelector('img')!.src = thumb;
-        li.querySelector('.design-name')!.textContent = title;
-        li.querySelector('.design-page')!.textContent = page;
-        remove.setAttribute('aria-label', `${remove.textContent}: ${title}`);
+        const img = li.querySelector('img')!;
+        img.src = thumb;
+        // Just the picture on screen; its name is only for screen readers.
+        img.alt = `${title}, ${page}`;
+        remove.setAttribute('aria-label', `${remove.getAttribute('aria-label')}: ${title}`);
         remove.addEventListener('click', () => {
           const i = getPieces().indexOf(ref);
           removePiece(ref);
@@ -171,6 +174,15 @@ const morePages = ['/flash/', '/mark-making/'].map((href) => ({ href, label: pag
   if (arrivedWith) {
     if (pieces[arrivedWith]) addPiece(arrivedWith);
     history.replaceState(null, '', withParam('piece', null));
+  }
+
+  // With designs on the list there's no need to ask what it's about: it's whatever they chose
+  // before, or the type that goes with the page the first design came from. (They can still
+  // press "change".)
+  if (!new URLSearchParams(location.search).get('about')) {
+    const first = getPieces().find((ref) => pieces[ref]);
+    const type = first && (getDraft().type || pieces[first].type);
+    if (type) history.replaceState(null, '', withParam('about', type));
   }
 
   // Pick up where they left off if they went to add another design part-way through.

@@ -117,10 +117,12 @@ export async function getGallery(docId: string, title: string): Promise<Gallery>
     query<GalleryDoc | null>(`*[_id == $id][0]{ introText, "enquiryType": enquiryType._ref, images }`, { id: docId }),
     getEnquiryTypes(),
   ]);
-  // Until Sophie picks an enquiry type on the Flash page, use her tattoo one if there is one,
-  // so Enquire goes straight to the form. (Also covers a type she has since deleted.)
+  // Until Sophie picks an enquiry type on the page itself, go by the types' names: Flash is
+  // "Tattoo"; Mark Making is "Mark making" if there is one, otherwise "Other". So Enquire
+  // always goes straight to the form. (Also covers a type she has since deleted.)
+  const named = (re: RegExp) => types.find((t) => re.test(t.label))?.id;
   const chosen = types.find((t) => t.id === doc?.enquiryType)?.id;
-  const enquiryType = chosen ?? (docId === DOC_IDS.flash ? types.find((t) => /tattoo/i.test(t.label))?.id : undefined);
+  const enquiryType = chosen ?? (docId === DOC_IDS.flash ? named(/tattoo|flash/i) : (named(/mark/i) ?? named(/other/i)));
   const items: GalleryItem[] = [];
   for (const img of doc?.images ?? []) {
     const pic = picFromSanity(img, img.title ?? '');
@@ -136,7 +138,7 @@ export async function getGallery(docId: string, title: string): Promise<Gallery>
   return { title, intro: doc?.introText ?? '', items };
 }
 
-export type Piece = { ref: string; page: string; title: string; thumb: string };
+export type Piece = { ref: string; page: string; title: string; thumb: string; type?: string };
 
 /** Every Flash and Mark Making image, for the contact form's list of chosen designs. */
 export async function getEnquirePieces(): Promise<Piece[]> {
@@ -153,7 +155,8 @@ export async function getEnquirePieces(): Promise<Piece[]> {
         ref: pieceRef(page.id, item.id),
         page: page.title,
         title: item.title || item.pic.alt || 'Untitled',
-        thumb: item.pic.thumb(160),
+        thumb: item.pic.thumb(240),
+        type: new URLSearchParams(item.enquireHref?.split('?')[1]).get('about') ?? undefined,
       });
     }
   }
@@ -252,6 +255,7 @@ export async function getEnquiryTypes(): Promise<EnquiryType[]> {
   if (!hasSanity) {
     return [
       { id: 'sample-tattoo', label: 'Tattoo' },
+      { id: 'sample-mark-making', label: 'Mark making' },
       { id: 'sample-other', label: 'Other' },
     ];
   }
@@ -276,7 +280,7 @@ function sampleGallery(docId: string, title: string): Gallery {
       title: '',
       pic: picPlaceholder(`${slug}-${i}`, `${title} placeholder ${i + 1}`),
       ref: pieceRef(docId, `${slug}-${i}`),
-      enquireHref: enquireHref(docId, `${slug}-${i}`, docId === DOC_IDS.flash ? 'sample-tattoo' : 'sample-other'),
+      enquireHref: enquireHref(docId, `${slug}-${i}`, docId === DOC_IDS.flash ? 'sample-tattoo' : 'sample-mark-making'),
     })),
   };
 }

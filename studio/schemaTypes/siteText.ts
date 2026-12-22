@@ -39,7 +39,7 @@ const FIELDS: Field[] = [
   // Contact form
   { name: 'aboutLabel', title: 'Before the chosen enquiry type', group: 'contact', description: 'e.g. "About: tattoo"' },
   { name: 'changeLabel', title: 'Change enquiry type link', group: 'contact' },
-  { name: 'removeLabel', title: 'Remove a design link', group: 'contact' },
+  { name: 'removeLabel', title: 'Remove a design', group: 'contact', description: 'Read out by screen readers for the × on each design.' },
   { name: 'addMoreLabel', title: 'Add more designs', group: 'contact', description: 'Followed by links to Flash and Mark Making.' },
   { name: 'nameLabel', title: 'Name label', group: 'contact' },
   { name: 'emailLabel', title: 'Email label', group: 'contact' },

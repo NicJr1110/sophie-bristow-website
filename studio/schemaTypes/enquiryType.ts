@@ -32,7 +32,7 @@ export const enquiryType = defineType({
       name: 'order',
       title: 'Display order',
       type: 'number',
-      description: 'Lower numbers show first (left to right, then down).',
+      description: 'Lower numbers show first, from the top down.',
       initialValue: 10,
     }),
   ],

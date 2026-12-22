@@ -28,7 +28,7 @@ export const galleryPage = defineType({
       type: 'reference',
       to: [{ type: 'enquiryType' }],
       description:
-        'When someone presses "Enquire" on one of these images, the contact form opens with this enquiry type already chosen (e.g. Tattoo for Flash). Left empty, Flash uses your tattoo enquiry type and Mark Making lets them choose.',
+        'When someone presses "Enquire" on one of these images, the contact form opens with this enquiry type already chosen (e.g. Tattoo for Flash). Left empty, Flash uses "Tattoo", and Mark Making uses "Mark making" if you have one, otherwise "Other".',
       hidden: ({ document }) => Boolean(document?._id?.endsWith('page-artwork')),
     }),
     defineField({
