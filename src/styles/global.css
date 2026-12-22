@@ -1584,8 +1584,7 @@ html:has(.landing) {
   scrollbar-gutter: auto;
 }
 
-/* The menu is exactly in the middle; the logo is centred in the space above it, and the grass
-   link stands at the bottom. */
+/* The menu is exactly in the middle; the logo is centred in the space above it. */
 .landing {
   flex: 1;
   min-height: 100vh;
@@ -1637,32 +1636,7 @@ html:has(.landing) {
   color: var(--text);
 }
 
-.landing-contact {
-  align-self: end;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding-bottom: 30px;
-  color: var(--text);
-  font-size: 0.8rem;
-  line-height: 1.2;
-  letter-spacing: 0.12em;
-  text-decoration: none;
-  text-transform: uppercase;
-}
-
-.landing-contact .boil {
-  width: 92px;
-}
-
-.landing-contact:hover span {
-  text-decoration: underline;
-  text-underline-offset: 0.3em;
-}
-
-/* Phones: too narrow for one line, so the menu stacks, with the logo at the top. Contact is in
-   the stack, and the corner flowers need the space at the bottom. */
+/* Phones: too narrow for one line, so the menu stacks, with the logo at the top. */
 @media (max-width: 767px) {
   .landing-logo {
     align-self: start;
@@ -1682,10 +1656,6 @@ html:has(.landing) {
   .landing-menu .drawn-link {
     font-size: clamp(1.5rem, 7vw, 1.9rem);
   }
-
-  .landing-contact {
-    display: none;
-  }
 }
 
 /* The intro. `landing-intro` is put on <html> before the page paints, and only when the intro
@@ -1694,7 +1664,7 @@ html:has(.landing) {
   display: none;
 }
 
-:is(.landing-intro, .landing-intro-moving) .landing-intro-grass {
+:is(.landing-intro, .landing-intro-fading) .landing-intro-grass {
   --w: clamp(150px, 22vw, 210px);
   display: block;
   position: fixed;
@@ -1703,16 +1673,10 @@ html:has(.landing) {
   margin: auto;
   width: var(--w);
   height: calc(var(--w) * 300 / 406);
-  transform-origin: 0 0;
   pointer-events: none;
 }
 
-.landing-intro :is(.landing-logo, .landing-menu, .landing-contact, .splash) {
-  visibility: hidden;
-}
-
-/* On its way down to the Contact link, which stays hidden until it lands */
-.landing-intro-moving .landing-contact {
+.landing-intro :is(.landing-logo, .landing-menu, .splash) {
   visibility: hidden;
 }
 
