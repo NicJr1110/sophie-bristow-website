@@ -23,9 +23,11 @@ export function drawLinesOnHover(items: Iterable<HTMLElement>) {
       if (item.matches(':hover') || item.contains(document.activeElement)) return;
       item.classList.remove('is-drawn');
     };
-    item.addEventListener('mouseenter', draw);
-    item.addEventListener('focusin', draw);
-    item.addEventListener('mouseleave', undraw);
+    // Mouse and keyboard only. On touch screens, showing something new on "hover" makes iOS
+    // Safari spend the first tap on the hover, so the link seems not to work.
+    item.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && draw());
+    item.addEventListener('focusin', (e) => (e.target as Element).matches(':focus-visible') && draw());
+    item.addEventListener('pointerleave', undraw);
     item.addEventListener('focusout', () => setTimeout(undraw));
   }
 }

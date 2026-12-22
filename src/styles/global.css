@@ -1585,6 +1585,13 @@ html:has(.landing) {
   margin: 0;
 }
 
+/* a comfortable area to tap */
+.landing-menu .drawn-link::before {
+  content: '';
+  position: absolute;
+  inset: -8px -14px;
+}
+
 .landing-menu .drawn-link {
   font-size: clamp(1.35rem, 2.1vw, 1.9rem);
   letter-spacing: 0.06em;
@@ -1654,7 +1661,7 @@ html:has(.landing) {
   display: none;
 }
 
-.landing-intro .landing-intro-grass {
+:is(.landing-intro, .landing-intro-moving) .landing-intro-grass {
   --w: clamp(150px, 22vw, 210px);
   display: block;
   position: fixed;
@@ -1668,6 +1675,11 @@ html:has(.landing) {
 }
 
 .landing-intro :is(.landing-logo, .landing-menu, .landing-contact, .splash) {
+  visibility: hidden;
+}
+
+/* On its way down to the Contact link, which stays hidden until it lands */
+.landing-intro-moving .landing-contact {
   visibility: hidden;
 }
 

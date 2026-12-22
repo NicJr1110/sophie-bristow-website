@@ -4,7 +4,8 @@
 //
 // The first time in a visit, the grass "boils" in the middle of the screen. On tablets and
 // laptops it then travels down to the bottom, where it stays as a link to Contact; on phones
-// it fades away. Then the page arrives.
+// it fades away. The page arrives as the grass sets off, and any tap, click or key skips the
+// intro, so nobody has to wait for the menu.
 import Base from '../layouts/Base.astro';
 import Boil from '../components/Boil.astro';
 import { SITE_NAME } from '../lib/config';
@@ -31,7 +32,7 @@ const items = nav
       document.documentElement.classList.add('landing-intro');
       // Safety net: never leave the page hidden if the intro script doesn't run.
       setTimeout(function () {
-        document.documentElement.classList.remove('landing-intro');
+        document.documentElement.classList.remove('landing-intro', 'landing-intro-moving');
       }, 6500);
     })();
   </script>
@@ -70,10 +71,16 @@ const items = nav
   const root = document.documentElement;
   const intro = document.querySelector<HTMLElement>('.landing-intro-grass')!;
   const target = document.querySelector<HTMLElement>('.landing-contact .boil')!;
-  const finish = () => root.classList.remove('landing-intro');
+  let timer = 0;
+  const finish = () => {
+    clearTimeout(timer);
+    root.classList.remove('landing-intro', 'landing-intro-moving');
+    for (const type of ['pointerdown', 'keydown', 'wheel']) removeEventListener(type, finish);
+  };
 
   if (root.classList.contains('landing-intro')) {
-    setTimeout(() => {
+    for (const type of ['pointerdown', 'keydown', 'wheel']) addEventListener(type, finish, { passive: true });
+    timer = window.setTimeout(() => {
       const from = intro.getBoundingClientRect();
       const to = target.getBoundingClientRect();
 
@@ -82,6 +89,9 @@ const items = nav
         intro.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out', fill: 'forwards' }).onfinish = finish;
         return;
       }
+
+      // The menu can be used from here on, while the grass travels.
+      root.classList.replace('landing-intro', 'landing-intro-moving');
 
       // It keeps boiling on the way down. Arriving just as the drawing comes round to its first
       // frame (the one the link rests on) means there's no jump when the link takes over.
