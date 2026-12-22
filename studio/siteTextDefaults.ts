@@ -27,11 +27,18 @@ export const SITE_TEXT_DEFAULTS = {
   emptyGallery: 'Nothing here yet. Check back soon.',
 
   // Shop
-  buyLabel: 'Buy',
+  basketAdd: 'Add to basket',
+  basketAdded: 'In basket',
   soldLabel: 'Sold',
   allLabel: 'all',
   buyingLabel: 'One moment…',
-  justSoldMessage: 'Sorry, that piece has just sold.',
+  basketTitle: 'Basket',
+  basketEmpty: 'Your basket is empty.',
+  postageLabel: 'Postage',
+  freeLabel: 'Free',
+  totalLabel: 'Total',
+  checkoutLabel: 'Checkout',
+  basketChangedMessage: 'Something in your basket has changed. Please check it before you pay.',
   shopErrorMessage: 'Oops, something appears to have gone wrong. Please try again later.',
 
   // Contact form
@@ -53,10 +60,12 @@ export const SITE_TEXT_DEFAULTS = {
   homeLink: 'Back to the home page',
   thankYouTitle: 'Thank you',
   thankYouMessage:
-    'Your payment went through and the piece is yours. A receipt is on its way to your inbox, and Sophie will be in touch about delivery.',
+    'Your payment went through. A confirmation is on its way to your inbox, and you’ll get another email when your order is in the post.',
   cancelledTitle: 'Payment cancelled',
   cancelledMessage: 'No payment was taken.',
   shopLink: 'Back to the shop',
+  deliveryTitle: 'Delivery and returns',
+  privacyTitle: 'Privacy',
 
   // Footer and search engines
   footerNote: 'All rights reserved.',

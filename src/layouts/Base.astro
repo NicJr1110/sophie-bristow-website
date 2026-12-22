@@ -2,7 +2,7 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import { SITE_NAME } from '../lib/config';
-import { getSettings, getSiteText } from '../lib/content';
+import { getInfoPages, getSettings, getSiteText } from '../lib/content';
 
 interface Props {
   title?: string;
@@ -14,7 +14,11 @@ interface Props {
 }
 
 const { title, description, showHeader = true, showSplash = true } = Astro.props;
-const [{ backgroundUrl }, text] = await Promise.all([getSettings(), getSiteText()]);
+const [{ backgroundUrl }, text, info] = await Promise.all([getSettings(), getSiteText(), getInfoPages()]);
+const footerLinks = [
+  ...(info.delivery ? [{ href: '/delivery-and-returns/', label: text.deliveryTitle }] : []),
+  ...(info.privacy ? [{ href: '/privacy/', label: text.privacyTitle }] : []),
+];
 const isDefaultSplash = backgroundUrl === '/splash-flower.png';
 const pageTitle = title ? `${title} · ${SITE_NAME}` : SITE_NAME;
 const year = new Date().getFullYear();
@@ -60,6 +64,7 @@ const year = new Date().getFullYear();
       {showHeader && (
         <footer class="site-footer">
           <small>&copy; {year} {SITE_NAME}. {text.footerNote}</small>
+          {footerLinks.map((l) => <a href={l.href}>{l.label}</a>)}
         </footer>
       )}
     </div>

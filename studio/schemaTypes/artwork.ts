@@ -1,4 +1,4 @@
-import { defineField, defineType } from 'sanity';
+import { defineArrayMember, defineField, defineType } from 'sanity';
 
 const gbp = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' });
 
@@ -23,7 +23,7 @@ export const artwork = defineType({
       ],
       validation: (r) => r.required(),
     }),
-    defineField({ name: 'description', type: 'text', rows: 3, description: 'Optional: size, medium, framing…' }),
+    defineField({ name: 'description', type: 'text', rows: 3, description: 'Shown in the shop. Say the size, what it’s made with, and whether it’s framed, so people know what they’re buying.' }),
     defineField({
       name: 'tags',
       type: 'array',
@@ -38,21 +38,29 @@ export const artwork = defineType({
       validation: (r) => r.required().positive().precision(2),
     }),
     defineField({
-      name: 'status',
-      type: 'string',
-      initialValue: 'available',
+      name: 'stock',
+      title: 'How many do you have?',
+      type: 'number',
+      initialValue: 1,
       description:
-        'Set automatically when someone buys. "Reserved" means someone is in checkout right now (shown as Sold for up to 30 minutes).',
+        '1 for an original. More for cards and prints. Goes down by itself when someone buys, and shows as Sold at 0. To sell a refunded piece again, put it back up.',
+      validation: (r) => r.integer().min(0),
+    }),
+    defineField({
+      name: 'postage',
+      title: 'Postage size',
+      type: 'string',
+      description: 'What each size costs is under Shop → Postage and order emails.',
       options: {
         layout: 'radio',
         direction: 'horizontal',
         list: [
-          { title: 'Available', value: 'available' },
-          { title: 'Reserved', value: 'reserved' },
-          { title: 'Sold', value: 'sold' },
+          { title: 'Small', value: 'small' },
+          { title: 'Medium', value: 'medium' },
+          { title: 'Large', value: 'large' },
         ],
       },
-      validation: (r) => r.required(),
+      validation: (r) => r.required().warning('Choose a size. Until you do, it’s charged as large.'),
     }),
     defineField({
       name: 'order',
@@ -61,22 +69,39 @@ export const artwork = defineType({
       description: 'Lower numbers show first. Leave blank to show newest first.',
     }),
 
-    // Managed by the checkout/webhook functions
-    defineField({ name: 'reservedUntil', type: 'datetime', readOnly: true, hidden: ({ value }) => !value }),
-    defineField({ name: 'soldAt', type: 'datetime', readOnly: true, hidden: ({ value }) => !value }),
-    defineField({ name: 'reservedSession', type: 'string', readOnly: true, hidden: true }),
-    defineField({ name: 'reservationToken', type: 'string', readOnly: true, hidden: true }),
-    defineField({ name: 'soldSession', type: 'string', readOnly: true, hidden: true }),
+    // Kept by the website: who's paying for this right now, so it can't be sold twice
+    defineField({
+      name: 'holds',
+      type: 'array',
+      hidden: true,
+      readOnly: true,
+      of: [
+        defineArrayMember({
+          name: 'hold',
+          type: 'object',
+          fields: [
+            defineField({ name: 'quantity', type: 'number' }),
+            defineField({ name: 'until', type: 'datetime' }),
+            defineField({ name: 'session', type: 'string' }),
+          ],
+        }),
+      ],
+    }),
+    // Replaced by "How many do you have?". Kept so items marked sold before then stay sold.
+    ...['status', 'reservedUntil', 'soldAt', 'reservedSession', 'reservationToken', 'soldSession'].map((name) =>
+      defineField({ name, type: 'string', hidden: true, readOnly: true }),
+    ),
   ],
   orderings: [{ title: 'Display order', name: 'order', by: [{ field: 'order', direction: 'asc' }] }],
   preview: {
-    select: { title: 'title', price: 'price', status: 'status', media: 'image' },
-    prepare: ({ title, price, status, media }) => ({
-      title,
-      subtitle: [typeof price === 'number' ? gbp.format(price) : '', status ? status.toUpperCase() : '']
-        .filter(Boolean)
-        .join(' · '),
-      media,
-    }),
+    select: { title: 'title', price: 'price', stock: 'stock', status: 'status', media: 'image' },
+    prepare: ({ title, price, stock, status, media }) => {
+      const left = typeof stock === 'number' ? stock : status === 'sold' ? 0 : 1;
+      return {
+        title,
+        subtitle: [typeof price === 'number' ? gbp.format(price) : '', left > 0 ? `${left} left` : 'SOLD'].filter(Boolean).join(' · '),
+        media,
+      };
+    },
   },
 });

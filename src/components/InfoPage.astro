@@ -1,0 +1,18 @@
+---
+// "Delivery and returns" and "Privacy": written in the Studio. Until the page is published
+// there's nothing to show, so it sends people home (and the footer doesn't link to it).
+import Base from '../layouts/Base.astro';
+import { getInfoPages } from '../lib/content';
+
+interface Props {
+  title: string;
+  page: 'delivery' | 'privacy';
+}
+const { title, page } = Astro.props;
+const html = (await getInfoPages())[page];
+---
+
+<Base title={title} showSplash={false}>
+  <h1 class="page-title info-title">{title}</h1>
+  {html ? <div class="prose info-page" set:html={html} /> : <meta http-equiv="refresh" content="0;url=/" />}
+</Base>

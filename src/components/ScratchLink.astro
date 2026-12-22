@@ -8,8 +8,10 @@ interface Props {
   current?: boolean;
   class?: string;
   tag?: string;
+  /** Leaves a place after the words for a number, filled in by script. */
+  count?: boolean;
 }
-const { href, label, current = false, class: className, tag } = Astro.props;
+const { href, label, current = false, class: className, tag, count = false } = Astro.props;
 ---
 
 <a
@@ -18,5 +20,5 @@ const { href, label, current = false, class: className, tag } = Astro.props;
   aria-current={current ? 'page' : undefined}
   data-tag={tag}
 >
-  {label}
+  {label}{count && <span data-count></span>}
 </a>

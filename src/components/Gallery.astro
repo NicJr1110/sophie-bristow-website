@@ -4,7 +4,7 @@ import { getSiteText, type GalleryItem } from '../lib/content';
 
 interface Props {
   items: GalleryItem[];
-  /** Shop page: show title, price and a Buy button under each tile. */
+  /** Shop page: show title, description, price and "Add to basket" under each tile. */
   shop?: boolean;
 }
 const { items, shop = false } = Astro.props;
@@ -29,6 +29,9 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
         data-alt={item.pic.alt}
         data-caption={item.title ?? ''}
         data-enquire={item.enquireHref}
+        data-item={shop ? item.id : undefined}
+        data-price={shop ? formatPrice(item.price) : undefined}
+        data-description={shop ? item.description : undefined}
         data-ref={item.ref}
         aria-label={`View ${item.pic.alt || item.title || 'image'} larger`}
       >
@@ -56,10 +59,11 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
         <div class="tile-meta">
           <div class="tile-text">
             <span class="tile-title">{item.title}</span>
+            {item.description && <span class="tile-description">{item.description}</span>}
             <span class="tile-price">{formatPrice(item.price)}</span>
           </div>
-          <button class="buy" type="button" data-artwork-id={item.id} disabled={item.status !== 'available'}>
-            {item.status === 'available' ? text.buyLabel : text.soldLabel}
+          <button class="buy" type="button" data-add={item.id} data-name={item.title} disabled={!item.left}>
+            <span>{item.left ? text.basketAdd : text.soldLabel}</span>
           </button>
         </div>
       )}
@@ -101,6 +105,8 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
     <div class="lb-text">
       <p class="lb-count" aria-live="polite"></p>
       <p class="lb-caption"></p>
+      {shop && <p class="lb-price"></p>}
+      {shop && <p class="lb-description"></p>}
     </div>
     <div class="lb-actions">
       {enquiries && <a class="enquiry-continue" href="/contact/" hidden>{text.continueLabel}</a>}
@@ -108,6 +114,12 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
         <span>{text.enquireLabel}</span>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"></path></svg>
       </a>
+      {shop && <a class="lb-basket" href="/basket/" hidden data-basket-shortcut></a>}
+      {shop && (
+        <button class="lb-add" type="button" data-add="">
+          <span>{text.basketAdd}</span>
+        </button>
+      )}
     </div>
   </div>
 </dialog>
@@ -121,7 +133,7 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
   /* ---- Enquiring about one or several designs ----
    * The first Enquire opens the contact form with that design. If they come back for more, the
    * buttons add and remove designs on the spot, and a link leads back to the form. */
-  const bar = document.querySelector<HTMLElement>('.enquiry-bar');
+  const bar = document.querySelector<HTMLElement>('.enquiry-bar:not(.basket-bar)');
 
   const showEnquiry = () => {
     if (!bar) return;
@@ -189,6 +201,9 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
     const caption = dialog.querySelector<HTMLElement>('.lb-caption')!;
     const enquire = dialog.querySelector<HTMLAnchorElement>('.lb-enquire')!;
     const hint = dialog.querySelector<HTMLElement>('.lb-hint')!;
+    const price = dialog.querySelector<HTMLElement>('.lb-price');
+    const description = dialog.querySelector<HTMLElement>('.lb-description');
+    const add = dialog.querySelector<HTMLButtonElement>('.lb-add');
     const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
     let shown: HTMLButtonElement[] = []; // the tiles in the strip (the shop can be filtered)
@@ -218,6 +233,13 @@ const sizes = '(min-width: 1025px) min(470px, 31vw), (min-width: 768px) 31vw, 47
       enquire.dataset.enquireRef = tile.dataset.ref ?? '';
       enquire.dataset.name = tile.dataset.alt || tile.dataset.caption || 'this design';
       showEnquiry();
+      if (price) price.textContent = tile.dataset.price ?? '';
+      if (description) description.textContent = tile.dataset.description ?? '';
+      if (add) {
+        add.dataset.add = tile.dataset.item ?? '';
+        add.dataset.name = tile.dataset.caption ?? '';
+        dispatchEvent(new Event('basket:change')); // shop.astro sets the button's words
+      }
       if (current !== openedAt) hint.hidden = true; // they've moved on: they know
       load(current);
     };

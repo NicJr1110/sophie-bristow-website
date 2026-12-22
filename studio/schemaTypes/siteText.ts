@@ -29,11 +29,18 @@ const FIELDS: Field[] = [
   { name: 'emptyGallery', title: 'When a page has no images yet', group: 'galleries' },
 
   // Shop
-  { name: 'buyLabel', title: 'Buy button', group: 'shop' },
+  { name: 'basketAdd', title: 'Add to basket button', group: 'shop' },
+  { name: 'basketAdded', title: 'Once it’s in the basket', group: 'shop' },
   { name: 'soldLabel', title: 'Sold label', group: 'shop' },
   { name: 'allLabel', title: '"All" in the category filters', group: 'shop' },
-  { name: 'buyingLabel', title: 'Buy button while going to checkout', group: 'shop' },
-  { name: 'justSoldMessage', title: 'If the piece sold a moment ago', group: 'shop' },
+  { name: 'basketTitle', title: 'Basket page and menu link', group: 'shop' },
+  { name: 'basketEmpty', title: 'Basket: when it’s empty', group: 'shop' },
+  { name: 'postageLabel', title: 'Basket: postage', group: 'shop' },
+  { name: 'freeLabel', title: 'Basket: when postage is free', group: 'shop' },
+  { name: 'totalLabel', title: 'Basket: total', group: 'shop' },
+  { name: 'checkoutLabel', title: 'Checkout button', group: 'shop' },
+  { name: 'buyingLabel', title: 'Checkout button while Stripe opens', group: 'shop' },
+  { name: 'basketChangedMessage', title: 'If something sold or changed price', group: 'shop' },
   { name: 'shopErrorMessage', title: 'If checkout can’t start', group: 'shop', long: true },
 
   // Contact form
@@ -57,7 +64,9 @@ const FIELDS: Field[] = [
   { name: 'thankYouMessage', title: 'After paying: message', group: 'other', long: true },
   { name: 'cancelledTitle', title: 'Payment cancelled: heading', group: 'other' },
   { name: 'cancelledMessage', title: 'Payment cancelled: message', group: 'other', long: true },
-  { name: 'shopLink', title: 'Link back to the shop', group: 'other', description: 'On both payment pages.' },
+  { name: 'shopLink', title: 'Link back to the shop', group: 'other', description: 'On the payment pages and an empty basket.' },
+  { name: 'deliveryTitle', title: 'Delivery and returns: page name', group: 'other' },
+  { name: 'privacyTitle', title: 'Privacy: page name', group: 'other' },
 
   // Footer and search
   { name: 'footerNote', title: 'Footer', group: 'footer', description: 'After "© 2026 Sophie Bristow." (the year updates itself).' },
@@ -77,7 +86,7 @@ export const siteText = defineType({
     { name: 'other', title: 'Other pages' },
     { name: 'footer', title: 'Footer & search' },
   ],
-  fields: FIELDS.map((f) =>
+  fields: [...FIELDS.map((f) =>
     defineField({
       name: f.name,
       title: f.title,
@@ -92,5 +101,8 @@ export const siteText = defineType({
       validation: (r) => r.required().warning(`Empty: the site will show "${SITE_TEXT_DEFAULTS[f.name]}".`),
     }),
   ),
+  // No longer used (the basket replaced the Buy button); hidden rather than lost.
+  ...['buyLabel', 'justSoldMessage'].map((name) => defineField({ name, type: 'string', hidden: true })),
+  ],
   preview: { prepare: () => ({ title: 'Site text' }) },
 });

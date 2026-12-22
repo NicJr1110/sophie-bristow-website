@@ -1,6 +1,6 @@
 ---
 import { SITE_NAME, USE_MONOGRAM } from '../lib/config';
-import { getNav, getShopTags, getSiteText } from '../lib/content';
+import { getNav, getSettings, getShopTags, getSiteText } from '../lib/content';
 import Boil from './Boil.astro';
 import ScratchLink from './ScratchLink.astro';
 
@@ -10,7 +10,7 @@ interface Props {
   title?: string;
 }
 const { current, title } = Astro.props;
-const [NAV, tags, text] = await Promise.all([getNav(), getShopTags(), getSiteText()]);
+const [NAV, tags, text, { showShop }] = await Promise.all([getNav(), getShopTags(), getSiteText(), getSettings()]);
 
 // Shop categories come straight from the shop tags, so a tag Sophie adds just appears.
 // On laptops "Shop" itself links to everything; the burger menu's Shop only opens the list,
@@ -54,6 +54,12 @@ const isCurrent = (href: string) => current.startsWith(href);
           <li><ScratchLink href={item.href} label={item.label} current={isCurrent(item.href)} /></li>
         ),
       )}
+      {/* Appears once there's something in it */}
+      {showShop && (
+        <li data-basket-link hidden>
+          <ScratchLink href="/basket/" label={text.basketTitle} current={isCurrent('/basket/')} count />
+        </li>
+      )}
     </ul>
   </nav>
 
@@ -88,6 +94,12 @@ const isCurrent = (href: string) => current.startsWith(href);
           <li><ScratchLink href={item.href} label={item.label} current={isCurrent(item.href)} /></li>
         ),
       )}
+      {/* Appears once there's something in it */}
+      {showShop && (
+        <li data-basket-link hidden>
+          <ScratchLink href="/basket/" label={text.basketTitle} current={isCurrent('/basket/')} count />
+        </li>
+      )}
     </ul>
   </nav>
   <!-- Boils on hover with a mouse; tap to start and stop it on touch screens -->
@@ -95,6 +107,8 @@ const isCurrent = (href: string) => current.startsWith(href);
 </div>
 
 <script>
+  import { basketCount } from '../lib/basket';
+
   const LINE_COUNT = 17; // public/marks/lines/line-01..17.png
   const LAPTOP = matchMedia('(min-width: 1025px)');
 
@@ -126,6 +140,19 @@ const isCurrent = (href: string) => current.startsWith(href);
       shopToggles.filter((t) => t.closest('.desktop-shop-item')).forEach((t) => setShopOpen(t, false));
     }
   });
+
+  /* ---- Basket link ---- */
+  const showBasket = () => {
+    const n = basketCount();
+    document.querySelectorAll<HTMLElement>('[data-basket-link]').forEach((li) => {
+      li.hidden = n === 0;
+      li.querySelector('[data-count]')!.textContent = ` (${n})`;
+    });
+  };
+  showBasket();
+  addEventListener('basket:change', showBasket);
+  addEventListener('storage', showBasket); // changed in another tab
+  addEventListener('pageshow', showBasket);
 
   /* ---- Burger drawer ---- */
   if (btn && menu) {

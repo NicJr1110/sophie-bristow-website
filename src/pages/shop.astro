@@ -1,6 +1,6 @@
 ---
-// The shop: the same gallery as Flash and Mark Making, plus tag filters, Buy buttons and
-// live sold status. ?tag= is read in the browser (the page is built once, ahead of time).
+// The shop: the same gallery as Flash and Mark Making, plus tag filters, "Add to basket" and
+// live sold status. Paying happens from the basket (basket.astro). ?tag= is read in the browser (the page is built once, ahead of time).
 import Base from '../layouts/Base.astro';
 import Gallery from '../components/Gallery.astro';
 import { getArtworkGallery, getShopTags, getSiteText, pageName } from '../lib/content';
@@ -20,27 +20,21 @@ const name = pageName(text, '/shop/');
       <a class="scratch" href="/shop/" data-tag="">{text.allLabel}</a>
     </nav>
   )}
-  <!-- The wording the script below uses (Studio → Site text → Shop) -->
-  <p
-    class="shop-message"
-    role="status"
-    aria-live="polite"
-    hidden
-    data-buy={text.buyLabel}
-    data-sold={text.soldLabel}
-    data-buying={text.buyingLabel}
-    data-just-sold={text.justSoldMessage}
-    data-error={text.shopErrorMessage}
-  ></p>
   <Gallery items={gallery.items} shop />
+
+  <!-- The way to the basket, once there's something in it (and the wording the script below uses) -->
+  <div class="enquiry-bar basket-bar" data-add={text.basketAdd} data-added={text.basketAdded} data-sold={text.soldLabel} data-title={text.basketTitle} hidden>
+    <a class="enquiry-continue" href="/basket/" data-basket-shortcut>{text.basketTitle}</a>
+  </div>
 </Base>
 
 <script>
+  import { basketCount, getBasket, setInBasket } from '../lib/basket';
+
   // Filter by ?tag= (from the menus, the shop chooser, or the tag links above the grid).
   // Every link with data-tag on the page (these filters and the header's shop lists) shows
   // which category is current.
   const tagLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[data-tag]'));
-  const words = document.querySelector<HTMLElement>('.shop-message')!.dataset;
 
   const filterByTag = () => {
     const tag = new URLSearchParams(location.search).get('tag') ?? '';
@@ -64,66 +58,64 @@ const name = pageName(text, '/shop/');
     }),
   );
 
-  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button.buy'));
-  const message = document.querySelector<HTMLParagraphElement>('.shop-message')!;
+  /* ---- Adding to the basket ----
+   * Each button puts one in the basket, or takes it back out. How many of each is chosen on
+   * the basket page. The enlarged view's button follows whichever picture is showing. */
+  const bar = document.querySelector<HTMLElement>('.basket-bar')!;
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-add]:not(.basket-bar)'));
+  const sold = new Set(buttons.filter((b) => b.disabled).map((b) => b.dataset.add));
 
-  const setButton = (btn: HTMLButtonElement, status: 'available' | 'sold') => {
-    btn.disabled = status !== 'available';
-    btn.textContent = (status === 'available' ? words.buy : words.sold) ?? '';
+  const showBasket = () => {
+    const basket = getBasket();
+    const count = basketCount();
+    bar.hidden = count === 0;
+    document.querySelectorAll<HTMLAnchorElement>('[data-basket-shortcut]').forEach((a) => {
+      a.hidden = count === 0;
+      a.textContent = `${bar.dataset.title} (${count})`;
+    });
+    for (const btn of buttons) {
+      const id = btn.dataset.add ?? '';
+      const isSold = sold.has(id);
+      const added = !isSold && id in basket;
+      const label = (isSold ? bar.dataset.sold : added ? bar.dataset.added : bar.dataset.add) ?? '';
+      btn.disabled = isSold;
+      btn.classList.toggle('is-added', added);
+      btn.querySelector('span')!.textContent = label;
+      btn.setAttribute('aria-label', `${label}: ${btn.dataset.name}`);
+      btn.setAttribute('aria-pressed', String(added));
+    }
   };
+  for (const btn of buttons) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.add;
+      if (!id) return;
+      // A full basket (20 different things) goes to the basket page, to make room.
+      if (!setInBasket(id, id in getBasket() ? 0 : 1)) location.href = '/basket/';
+    });
+  }
+  showBasket();
+  addEventListener('basket:change', showBasket);
 
-  const say = (text: string) => {
-    message.textContent = text;
-    message.hidden = !text;
-  };
-
-  // Live sold status, so a purchase shows up without a redeploy.
+  // Live sold status, so a sale shows up without a redeploy.
   async function refreshStatus() {
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });
       if (!res.ok) return;
-      const statuses: Record<string, 'available' | 'sold'> = await res.json();
-      for (const btn of buttons) {
-        const s = statuses[btn.dataset.artworkId ?? ''];
-        if (s) setButton(btn, s);
+      const left: Record<string, number> = await res.json();
+      for (const [id, n] of Object.entries(left)) {
+        if (n > 0) sold.delete(id);
+        else sold.add(id);
       }
+      showBasket();
     } catch {
       /* Keep the build-time status if the API isn't reachable (e.g. `astro dev`). */
     }
   }
-
-  for (const btn of buttons) {
-    btn.addEventListener('click', async () => {
-      const id = btn.dataset.artworkId;
-      if (!id) return;
-      say('');
-      btn.disabled = true;
-      btn.textContent = words.buying ?? '';
-      try {
-        const res = await fetch('/api/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ artworkId: id }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.url) {
-          window.location.href = data.url; // Stripe-hosted checkout
-          return;
-        }
-        if (res.status === 409) {
-          setButton(btn, 'sold');
-          say(words.justSold ?? '');
-          return;
-        }
-        throw new Error(data.error ?? 'checkout_failed');
-      } catch {
-        setButton(btn, 'available');
-        say(words.error ?? '');
-      }
-    });
-  }
-
   refreshStatus();
-  // Coming back from Stripe with the browser back button restores a cached page: refresh it.
-  window.addEventListener('pageshow', (e) => e.persisted && refreshStatus());
+  // Coming back with the browser's Back button can restore a cached page: refresh it.
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    showBasket();
+    refreshStatus();
+  });
 </script>

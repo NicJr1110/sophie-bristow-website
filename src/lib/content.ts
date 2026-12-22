@@ -1,9 +1,8 @@
 import { DOC_IDS, NAV, SANITY } from './config';
 import { picFromSanity, picPlaceholder, sanityImageUrl, type Pic, type SanityImage } from './images';
 import { portableTextToHtml } from './portableText';
+import { leftOf, readPostage, type Hold, type PostagePrices } from '../../server/shop';
 import { SITE_TEXT_DEFAULTS, type SiteText } from '../../studio/siteTextDefaults';
-
-export type ArtStatus = 'available' | 'sold';
 
 export type GalleryItem = {
   id: string;
@@ -15,7 +14,9 @@ export type GalleryItem = {
   // Shop only
   price?: number;
   tags?: string[];
-  status?: ArtStatus;
+  /** How many can be bought (0: sold). The page checks again live. */
+  left?: number;
+  postage?: string;
   description?: string;
 };
 
@@ -170,18 +171,13 @@ type ArtworkDoc = {
   title: string;
   description?: string;
   price?: number;
-  status?: 'available' | 'reserved' | 'sold';
-  reservedUntil?: string;
+  stock?: number;
+  status?: string;
+  holds?: Hold[] | null;
+  postage?: string;
   image?: SanityImage;
   tags?: (string | null)[];
 };
-
-/** Reserved pieces show as Sold; an expired reservation counts as available again. */
-export function displayStatus(status: ArtworkDoc['status'], reservedUntil?: string, now = Date.now()): ArtStatus {
-  if (status === 'sold') return 'sold';
-  if (status === 'reserved' && reservedUntil && Date.parse(reservedUntil) > now) return 'sold';
-  return 'available';
-}
 
 export async function getArtworkGallery(): Promise<Gallery> {
   if (!hasSanity) return sampleArtwork();
@@ -189,7 +185,7 @@ export async function getArtworkGallery(): Promise<Gallery> {
     query<GalleryDoc | null>(`*[_id == $id][0]{ title, introText }`, { id: DOC_IDS.artwork }),
     query<ArtworkDoc[]>(
       `*[_type == "artwork" && !(_id in path("drafts.**"))] | order(order asc, _createdAt desc){
-        _id, title, description, price, status, reservedUntil, image, "tags": tags[]->slug.current
+        _id, title, description, price, stock, status, holds, postage, image, "tags": tags[]->slug.current
       }`,
     ),
   ]);
@@ -202,12 +198,43 @@ export async function getArtworkGallery(): Promise<Gallery> {
       title: d.title,
       description: d.description,
       price: d.price,
-      status: displayStatus(d.status, d.reservedUntil),
+      left: leftOf(d),
+      postage: d.postage,
       tags: (d.tags ?? []).filter((t): t is string => Boolean(t)),
       pic,
     });
   }
   return { title: page?.title || 'Shop', intro: page?.introText ?? '', items };
+}
+
+/** What postage costs, or null until Sophie has filled in every price. */
+export async function getPostage(): Promise<PostagePrices | null> {
+  if (!hasSanity) return { small: { first: 2, extra: 0 }, medium: { first: 5, extra: 2 }, large: { first: 15, extra: 10 } };
+  return readPostage(await query<unknown>(`*[_id == $id][0].postage`, { id: DOC_IDS.shopSettings }));
+}
+
+/* ---------- Delivery and returns, and Privacy ---------- */
+
+export type InfoPages = { delivery: string; privacy: string };
+let infoPromise: Promise<InfoPages> | null = null;
+
+/** Each page's text as HTML, or '' until it's published. Delivery only counts while the shop is on. */
+export function getInfoPages(): Promise<InfoPages> {
+  infoPromise ??= (async () => {
+    if (!hasSanity) return { delivery: '<p>Placeholder delivery and returns page.</p>', privacy: '<p>Placeholder privacy page.</p>' };
+    const [docs, { showShop }] = await Promise.all([
+      query<{ delivery?: unknown[]; privacy?: unknown[] }>(
+        `{ "delivery": *[_id == $delivery][0].body, "privacy": *[_id == $privacy][0].body }`,
+        { delivery: DOC_IDS.delivery, privacy: DOC_IDS.privacy },
+      ),
+      getSettings(),
+    ]);
+    return {
+      delivery: showShop ? portableTextToHtml((docs?.delivery ?? []) as never) : '',
+      privacy: portableTextToHtml((docs?.privacy ?? []) as never),
+    };
+  })();
+  return infoPromise;
 }
 
 /* ---------- Shop tags ---------- */
@@ -294,7 +321,9 @@ function sampleArtwork(): Gallery {
       title: i < 2 ? `Gift card ${i + 1}` : `Original ${i + 1}`,
       tags: [i < 2 ? 'gift-cards' : 'artwork'],
       price: 80 + i * 25,
-      status: (i === 2 ? 'sold' : 'available') as ArtStatus,
+      left: i === 2 ? 0 : i < 2 ? 5 : 1,
+      postage: i < 2 ? 'small' : 'large',
+      description: i < 2 ? 'A6 card, blank inside, with an envelope.' : 'Ink on paper, A4, unframed.',
       pic: picPlaceholder(`artwork-${i}`, `Placeholder artwork ${i + 1}`),
     })),
   };

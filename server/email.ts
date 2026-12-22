@@ -30,13 +30,15 @@ export function textToHtml(text: string): string {
     .join('');
 }
 
-export type Email = { to: string; subject: string; text: string; html: string; replyTo?: string };
+export type Email = { to: string; subject: string; text: string; html: string; replyTo?: string; /** Sending twice with the same key only delivers once. */ key?: string };
 
 /** Send via Resend (https://resend.com/docs/api-reference/emails/send-email). */
 export async function sendEmail(env: Env, email: Email): Promise<void> {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json',
+      ...(email.key ? { 'Idempotency-Key': email.key } : {}),
+    },
     body: JSON.stringify({
       from: env.EMAIL_FROM,
       to: [email.to],

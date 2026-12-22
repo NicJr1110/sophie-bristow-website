@@ -27,4 +27,7 @@ export const DOC_IDS = {
   artwork: 'page-artwork',
   bio: 'bio',
   settings: 'siteSettings',
+  shopSettings: 'shopSettings',
+  delivery: 'page-delivery',
+  privacy: 'page-privacy',
 } as const;

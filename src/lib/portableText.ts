@@ -72,3 +72,16 @@ export function portableTextToHtml(blocks: Block[] = []): string {
   if (openList) html += `</${openList}>`;
   return html;
 }
+
+/** The same content as plain text, for the plain version of an email. */
+export function portableTextToText(blocks: Block[] = []): string {
+  let out = '';
+  let inList = false;
+  for (const b of blocks) {
+    if (b._type !== 'block') continue;
+    const line = (b.children ?? []).map((s) => s.text ?? '').join('');
+    out += b.listItem ? `${inList || !out ? '' : '\n'}- ${line}\n` : `${out ? '\n' : ''}${line}\n`;
+    inList = Boolean(b.listItem);
+  }
+  return out.trim();
+}

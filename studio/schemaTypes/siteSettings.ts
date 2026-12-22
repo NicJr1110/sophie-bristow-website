@@ -57,7 +57,7 @@ export const siteSettings = defineType({
       group: 'shop',
       initialValue: false,
       description:
-        'Off: the Shop page and its menu link are hidden, and nothing can be bought. Turn on and publish once Stripe is live. The menu updates after the site rebuilds (a minute or two).',
+        'Off: the Shop page and its menu link are hidden, and nothing can be bought. Turn on and publish once Stripe is live and you’ve filled in Postage and order emails, and Delivery and returns. The menu updates after the site rebuilds (a minute or two).',
     }),
     defineField({
       name: 'background',

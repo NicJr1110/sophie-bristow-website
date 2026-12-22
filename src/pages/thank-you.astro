@@ -12,3 +12,13 @@ const text = await getSiteText();
     <p><a href="/shop/">{text.shopLink}</a></p>
   </div>
 </Base>
+
+<script>
+  import { clearBasket } from '../lib/basket';
+
+  // Only when they've actually come from paying
+  if (new URLSearchParams(location.search).has('session_id')) {
+    clearBasket();
+    history.replaceState(null, '', location.pathname);
+  }
+</script>

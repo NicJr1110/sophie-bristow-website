@@ -1,0 +1,8 @@
+---
+import InfoPage from '../components/InfoPage.astro';
+import { getSiteText } from '../lib/content';
+
+const text = await getSiteText();
+---
+
+<InfoPage page="privacy" title={text.privacyTitle} />

@@ -12,6 +12,8 @@ export interface Env {
   CONTACT_TO_EMAIL: string;
   SITE_URL: string;
   SHIP_COUNTRIES?: string;
+  /** The Studio's address, for links in Sophie's emails. */
+  STUDIO_URL?: string;
   /** Optional KV namespace for contact-form rate limiting. */
   RATE_LIMIT?: KVNamespace;
 }

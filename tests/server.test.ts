@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { toStripeForm, verifyStripeSignature } from '../server/stripe.ts';
-import { isAvailable, isValidArtworkId, publicStatus, toPence } from '../server/artwork.ts';
-import { portableTextToHtml } from '../src/lib/portableText.ts';
+import {
+  isItemId, leftOf, linesFromMetadata, linesToMetadata, parseBasket, postagePence, readPostage, stockOf, toPence,
+} from '../server/shop.ts';
+import { portableTextToHtml, portableTextToText } from '../src/lib/portableText.ts';
 
 const SECRET = 'whsec_test_secret';
 const sign = (payload: string, t: number, secret = SECRET) =>
@@ -47,23 +49,58 @@ test('encodes nested params the way Stripe expects', () => {
   assert.equal(form.has('skipped'), false);
 });
 
-test('reservation logic: reserved shows as sold until it lapses', () => {
-  const now = Date.parse('2026-11-05T20:00:00Z');
-  const future = '2026-11-05T20:20:00Z';
-  const past = '2026-11-05T19:00:00Z';
-  assert.equal(isAvailable({ status: 'available' }, now), true);
-  assert.equal(isAvailable({ status: 'sold' }, now), false);
-  assert.equal(isAvailable({ status: 'reserved', reservedUntil: future }, now), false);
-  assert.equal(isAvailable({ status: 'reserved', reservedUntil: past }, now), true);
-  assert.equal(publicStatus({ status: 'reserved', reservedUntil: future }, now), 'sold');
-  assert.equal(publicStatus({ status: 'reserved', reservedUntil: past }, now), 'available');
+test('stock: holds count until they lapse, and old "sold" items stay sold', () => {
+  const now = Date.parse('2026-12-22T20:00:00Z');
+  const hold = (quantity: number, until: string) => ({ _key: 'a', quantity, until });
+  const future = '2026-12-22T20:20:00Z';
+  const past = '2026-12-22T19:00:00Z';
+  assert.equal(leftOf({}, now), 1); // nothing filled in: one of a kind
+  assert.equal(leftOf({ status: 'sold' }, now), 0);
+  assert.equal(leftOf({ status: 'sold', stock: 1 }, now), 1); // Sophie has put it back on sale
+  assert.equal(leftOf({ stock: 5, holds: [hold(2, future), hold(2, past)] }, now), 3);
+  assert.equal(leftOf({ stock: 1, holds: [hold(1, future)] }, now), 0);
+  assert.equal(stockOf({ stock: -2 }), 0);
 });
 
-test('artwork IDs and prices', () => {
-  assert.equal(isValidArtworkId('a1b2-c3.d4_e5'), true);
-  assert.equal(isValidArtworkId('drafts.abc'), false);
-  assert.equal(isValidArtworkId('abc"]{ _id }'), false);
-  assert.equal(isValidArtworkId(123), false);
+const PRICES = { small: { first: 2, extra: 0 }, medium: { first: 5, extra: 2 }, large: { first: 15, extra: 10 } };
+
+test('postage: the dearest item pays in full, the rest pay their extra price', () => {
+  const p = (...lines: [string | undefined, number][]) => postagePence(lines.map(([postage, quantity]) => ({ postage, quantity })), PRICES);
+  assert.equal(p(['small', 1]), 200);
+  assert.equal(p(['small', 3]), 200);
+  assert.equal(p(['large', 1], ['small', 1]), 1500);
+  assert.equal(p(['large', 2]), 2500);
+  assert.equal(p(['small', 2], ['large', 1], ['medium', 1]), 1700);
+  assert.equal(p([undefined, 1]), 1500); // no size chosen: charged as large
+  assert.equal(p(), 0);
+});
+
+test('postage prices: not ready until every box is filled in; 0 is fine', () => {
+  assert.deepEqual(readPostage(PRICES), PRICES);
+  assert.equal(readPostage(null), null);
+  assert.equal(readPostage({ ...PRICES, medium: { first: 5 } }), null);
+  assert.equal(readPostage({ ...PRICES, medium: { first: -1, extra: 0 } }), null);
+});
+
+test('baskets from the browser: checked strictly, repeats added together', () => {
+  assert.deepEqual(parseBasket([{ id: 'a', quantity: 1 }, { id: 'b', quantity: 2 }, { id: 'a', quantity: 1 }]), [{ id: 'a', quantity: 2 }, { id: 'b', quantity: 2 }]);
+  const bad: unknown[] = [undefined, [], {}, [{ id: 'a', quantity: 0 }], [{ id: 'a', quantity: 1.5 }], [{ id: 'a', quantity: -1 }], [{ id: 'a', quantity: '1' }], [{ id: 'a', quantity: 51 }], [{ id: 'drafts.a', quantity: 1 }], [null], Array.from({ length: 21 }, (_, i) => ({ id: `x${i}`, quantity: 1 }))];
+  for (const b of bad) assert.equal(parseBasket(b), null, JSON.stringify(b));
+});
+
+test('what was bought survives the trip through Stripe', () => {
+  const lines = [{ id: 'a1b2-c3', quantity: 2, pence: 350, title: 'Card | with a pipe' }, { id: 'd4', quantity: 1, pence: 8550, title: 'Roses\n2' }];
+  assert.deepEqual(linesFromMetadata({ hold: 'x', ...linesToMetadata(lines) }), lines);
+  for (const v of Object.values(linesToMetadata([{ ...lines[0], id: 'x'.repeat(128), title: 'y'.repeat(999) }]))) assert.ok(v.length <= 500);
+  assert.deepEqual(linesFromMetadata(null), []);
+});
+
+test('item IDs and prices', () => {
+  assert.equal(isItemId('a1b2-c3_e5'), true);
+  assert.equal(isItemId('drafts.abc'), false);
+  assert.equal(isItemId('order.cs_1'), false);
+  assert.equal(isItemId('abc"]{ _id }'), false);
+  assert.equal(isItemId(123), false);
   assert.equal(toPence(85.5), 8550);
   assert.equal(toPence(19.99), 1999);
 });
@@ -157,4 +194,12 @@ test("designs in Sophie's email: every one listed with its page and picture, esc
   assert.equal(one.summary, 'Flash: Snake');
   assert.match(one.text, /^About this design:\nSnake \(Flash\)/);
   assert.equal(piecesForEmail([]), null);
+});
+
+import { DELIVERY_DRAFT, PRIVACY_DRAFT } from '../studio/infoPageDrafts.ts';
+
+test('policy drafts: render, keep their blanks, and read well as plain text', () => {
+  for (const draft of [DELIVERY_DRAFT, PRIVACY_DRAFT]) assert.match(portableTextToText(draft), /\[[^\]]+\]/);
+  assert.match(portableTextToHtml(DELIVERY_DRAFT), /<h2>Delivery<\/h2><p>.*<ul><li>Order number:<\/li>/s);
+  assert.match(portableTextToText(DELIVERY_DRAFT), /^Delivery\n\nI post to/);
 });

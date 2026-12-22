@@ -28,7 +28,9 @@ With `PUBLIC_SANITY_PROJECT_ID` blank, every page renders with sample content, s
 | --- | --- |
 | `/` | Logo, then the menu in one line across the middle (stacked on phones), flowers in the corner. The grass intro plays once per visit |
 | `/flash/`, `/mark-making/` | Shared gallery template (`src/components/Gallery.astro`), A4-shaped tiles, enlarged view and Enquire |
-| `/shop/`, `/shop-options/` | Hidden while the shop is switched off in Site settings. Category chooser, then the same grid plus Buy buttons; live sold status from `/api/status` |
+| `/shop/`, `/shop-options/` | Hidden while the shop is switched off in Site settings. Category chooser, then the same grid plus descriptions and "Add to basket"; live stock from `/api/status` |
+| `/basket/` | Quantities, postage, then Stripe. Kept in the browser (`src/lib/basket.ts`); the rules are shared with the server (`server/shop.ts`) |
+| `/delivery-and-returns/`, `/privacy/` | Written in the Studio. Linked in the footer once published (delivery only while the shop is on) |
 | `/bio/` | Photo on top, rich text below |
 | `/contact/` | Pick an enquiry type, then name, email, message (plus a honeypot). Can carry up to 12 Flash / Mark Making designs, kept in the browser until it's sent (`src/lib/enquiry.ts`) |
 | `/thank-you/`, `/checkout-cancelled/` | Stripe return pages |
@@ -41,10 +43,11 @@ Page names, button labels and other small wording come from the Studio's **Site 
 
 | Endpoint | Does |
 | --- | --- |
-| `POST /api/checkout` | Checks the piece is free, reserves it for 31 min (atomic via Sanity `ifRevisionID`), creates a Stripe Checkout session that expires at the same time |
-| `POST /api/stripe-webhook` | Verifies the signature. `completed` → mark sold + email Sophie the order. `expired` → back to available |
-| `POST /api/release` | From the cancel page: expires the Stripe session and frees the piece immediately |
-| `GET /api/status` | `{ id: "available" \| "sold" }`, uncached (reserved shows as sold) |
+| `POST /api/checkout` | Checks the whole basket (stock, prices, postage), holds it for 31 min (all or nothing, via Sanity `ifRevisionID`), creates a Stripe Checkout session that expires at the same time. 409 with current details if anything changed |
+| `POST /api/stripe-webhook` | Verifies the signature. Paid → saves the order, lowers stock, emails Sophie and the buyer. Expired → lets go of the hold. Refunded → updates the order. Answers 500 if an email fails, so Stripe retries; nothing is repeated |
+| `POST /api/release` | Someone left checkout without paying: closes the Stripe session and frees everything immediately |
+| `POST /api/posted` | The Studio's "Mark as posted" calls this to email the buyer. Only ever sends an email that's due, once |
+| `GET /api/status` | `{ id: how many are left }`, uncached (held items don't count) |
 | `POST /api/contact` | Validates (all fields + enquiry type required), rate-limits, emails Sophie with pictures of any designs they picked (reply-to = sender), then sends the auto-reply template mapped to the chosen enquiry type (or the away message) |
 
 ## Setting up the services
@@ -71,8 +74,8 @@ At sanity.io/manage:
 
 ### 2. Stripe (Sophie's account, Nic as Developer)
 
-1. Test mode first. Under **Developers → API keys**, create a **restricted key** with Checkout Sessions: write. Set it as `STRIPE_SECRET_KEY`.
-2. Under **Developers → Webhooks**, add an endpoint at `https://<site>/api/stripe-webhook` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `checkout.session.expired`. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
+1. Test mode first. Under **Developers → API keys**, create a **restricted key** with write access to Checkout Sessions and Shipping Rates. Set it as `STRIPE_SECRET_KEY`.
+2. Under **Developers → Webhooks**, add an endpoint at `https://<site>/api/stripe-webhook` with events `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired` and `charge.refunded`. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
 3. Locally: `stripe listen --forward-to localhost:8788/api/stripe-webhook`.
 4. Test with card `4242 4242 4242 4242`. Repeat steps 1–2 in live mode when ready.
 
@@ -110,8 +113,14 @@ cp .env.example .dev.vars   # fill in
 npm run preview             # builds, then wrangler serves site + functions on :8788
 ```
 
+## Orders and personal data
+
+Orders are saved in Sanity so Sophie can tick them off. The dataset is public, but Sanity keeps any document with a dot in its ID private, so **order IDs must keep the `order.` prefix** (`server/order.ts`). That's also why orders can't be duplicated in the Studio. "Mark as posted" is `studio/orderActions.tsx`.
+
+An item's `stock` is the only thing that decides whether it's sold. `holds` lists checkouts in progress.
+
 ## Tests
 
 ```bash
-npm test   # webhook signature check, Stripe encoding, reservation logic, rich-text escaping
+npm test   # webhook signatures, Stripe encoding, stock, postage, baskets, rich-text escaping
 ```

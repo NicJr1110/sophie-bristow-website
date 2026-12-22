@@ -1,0 +1,223 @@
+---
+// The basket: change how many, see the postage, then pay on Stripe. The basket itself lives in
+// the browser (src/lib/basket.ts); the server checks everything again before anyone pays.
+import Base from '../layouts/Base.astro';
+import { getArtworkGallery, getInfoPages, getPostage, getSiteText } from '../lib/content';
+
+const [gallery, postage, info, text] = await Promise.all([getArtworkGallery(), getPostage(), getInfoPages(), getSiteText()]);
+// "<" is escaped so nothing in a title can close the script tag.
+const data = JSON.stringify({
+  postage,
+  items: Object.fromEntries(
+    gallery.items.map((i) => [i.id, { title: i.title, price: i.price ?? 0, left: i.left ?? 0, size: i.postage, thumb: i.pic.thumb(240) }]),
+  ),
+}).replace(/</g, '\\u003c');
+---
+
+<Base title={text.basketTitle} showSplash={false}>
+  <h1 class="sr-only">{text.basketTitle}</h1>
+  <script type="application/json" id="basket-data" set:html={data}></script>
+
+  <div class="basket" data-free={text.freeLabel} data-checkout={text.checkoutLabel} data-opening={text.buyingLabel} data-sold={text.soldLabel}>
+    <p class="basket-message" role="alert" hidden data-changed={text.basketChangedMessage} data-error={text.shopErrorMessage}></p>
+
+    <div class="basket-empty" hidden>
+      <p>{text.basketEmpty}</p>
+      <p><a href="/shop/">{text.shopLink}</a></p>
+    </div>
+
+    <div class="basket-full" hidden>
+      <ul class="basket-lines"></ul>
+      <dl class="basket-totals">
+        <div><dt>{text.postageLabel}</dt><dd data-postage></dd></div>
+        <div class="basket-total"><dt>{text.totalLabel}</dt><dd data-total></dd></div>
+      </dl>
+      <div class="basket-actions">
+        <button class="button" type="button" data-pay>{text.checkoutLabel}</button>
+        <a href="/shop/">{text.shopLink}</a>
+        {info.delivery && <a href="/delivery-and-returns/">{text.deliveryTitle}</a>}
+      </div>
+    </div>
+
+    <template>
+      <li class="basket-line">
+        <img alt="" width="96" height="136" />
+        <div class="basket-what">
+          <span class="basket-title"></span>
+          <span class="basket-each"></span>
+          <span class="basket-sold" hidden>{text.soldLabel}</span>
+          <div class="basket-quantity" role="group">
+            <button type="button" data-less aria-label="One fewer">&minus;</button>
+            <output></output>
+            <button type="button" data-more aria-label="One more">+</button>
+          </div>
+        </div>
+        <span class="basket-price"></span>
+        <button class="basket-remove" type="button">{text.removeLabel}</button>
+      </li>
+    </template>
+  </div>
+</Base>
+
+<script>
+  import { getBasket, getCheckout, setCheckout, setInBasket } from '../lib/basket';
+  import { MAX_QUANTITY, postagePence, toPence, type PostagePrices } from '../../server/shop';
+
+  type Item = { title: string; price: number; left: number; size?: string; thumb: string };
+  const data: { postage: PostagePrices | null; items: Record<string, Item> } = JSON.parse(
+    document.getElementById('basket-data')?.textContent || '{"items":{}}',
+  );
+  const root = document.querySelector<HTMLElement>('.basket')!;
+  const $ = <T extends HTMLElement>(selector: string, from: ParentNode = root) => from.querySelector<T>(selector)!;
+  const message = $('.basket-message');
+  const list = $('.basket-lines');
+  const pay = $<HTMLButtonElement>('[data-pay]');
+  const template = $<HTMLTemplateElement>('template');
+  const gbp = (pence: number) =>
+    new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(pence / 100).replace(/\.00$/, '');
+
+  const say = (words?: string) => {
+    message.textContent = words ?? '';
+    message.hidden = !words;
+  };
+
+  // Anything Sophie has taken out of the shop drops off the list.
+  const lines = () =>
+    Object.entries(getBasket())
+      .filter(([id]) => data.items[id])
+      .map(([id, quantity]) => ({ id, quantity, item: data.items[id] }));
+
+  const total = () => {
+    const rows = lines();
+    const postage = data.postage ? postagePence(rows.map((l) => ({ postage: l.item.size, quantity: l.quantity })), data.postage) : 0;
+    return { postage, total: rows.reduce((n, l) => n + toPence(l.item.price) * l.quantity, postage) };
+  };
+
+  const show = (focus?: { id: string; selector: string }) => {
+    const rows = lines();
+    $('.basket-empty').hidden = rows.length > 0;
+    $('.basket-full').hidden = rows.length === 0;
+    list.replaceChildren(
+      ...rows.map(({ id, quantity, item }) => {
+        const li = (template.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+        li.dataset.id = id;
+        $<HTMLImageElement>('img', li).src = item.thumb;
+        $('.basket-title', li).textContent = item.title;
+        $('.basket-each', li).textContent = quantity > 1 ? `${gbp(toPence(item.price))} each` : '';
+        $('.basket-price', li).textContent = gbp(toPence(item.price) * quantity);
+        $('output', li).textContent = String(quantity);
+        const steps = $('.basket-quantity', li);
+        steps.setAttribute('aria-label', `How many: ${item.title}`);
+        // An original is a one-off: nothing to choose.
+        steps.hidden = item.left <= 1 && quantity === 1;
+        $('.basket-sold', li).hidden = item.left > 0;
+        li.classList.toggle('is-sold', item.left < 1);
+        const less = $<HTMLButtonElement>('[data-less]', li);
+        const more = $<HTMLButtonElement>('[data-more]', li);
+        less.disabled = quantity <= 1;
+        more.disabled = quantity >= Math.min(item.left, MAX_QUANTITY);
+        const change = (to: number, selector: string) => {
+          say();
+          setInBasket(id, to);
+          show({ id, selector });
+        };
+        less.addEventListener('click', () => change(quantity - 1, '[data-less]'));
+        more.addEventListener('click', () => change(quantity + 1, '[data-more]'));
+        const remove = $<HTMLButtonElement>('.basket-remove', li);
+        remove.setAttribute('aria-label', `${remove.textContent}: ${item.title}`);
+        remove.addEventListener('click', () => change(0, '.basket-remove'));
+        return li;
+      }),
+    );
+    const sums = total();
+    $('[data-postage]').textContent = !data.postage ? '' : sums.postage ? gbp(sums.postage) : (root.dataset.free ?? '');
+    $('[data-total]').textContent = gbp(sums.total);
+    pay.disabled = rows.some((l) => l.quantity > l.item.left);
+
+    // Keep the keyboard where it was
+    if (focus) {
+      const line = list.querySelector<HTMLElement>(`[data-id="${CSS.escape(focus.id)}"]`) ?? list.firstElementChild;
+      const target = line?.querySelector<HTMLButtonElement>(focus.selector);
+      (target && !target.disabled ? target : (line?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? root.querySelector<HTMLElement>('.basket-empty a')))?.focus();
+    }
+  };
+
+  /** Bring the basket down to what's left, if someone got there first. */
+  const fit = () => {
+    let changed = false;
+    for (const { id, quantity, item } of lines()) {
+      if (item.left > 0 && quantity > item.left) {
+        setInBasket(id, item.left);
+        changed = true;
+      }
+      if (item.left < 1) changed = true;
+    }
+    return changed;
+  };
+
+  async function refresh() {
+    // Back from Stripe without paying? Let go of what that checkout was holding first.
+    const token = getCheckout();
+    if (token) {
+      await fetch('/api/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+        .then((r) => r.ok && setCheckout(null))
+        .catch(() => {});
+    }
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      const left: Record<string, number> = await res.json();
+      for (const [id, n] of Object.entries(left)) if (data.items[id] && typeof n === 'number') data.items[id].left = n;
+      if (fit()) say(message.dataset.changed);
+      show();
+    } catch {
+      /* Keep what the page was built with if the server can't be reached (e.g. `astro dev`). */
+    }
+  }
+
+  pay.addEventListener('click', async () => {
+    say();
+    pay.disabled = true;
+    pay.textContent = root.dataset.opening ?? '';
+    const reset = () => (pay.textContent = root.dataset.checkout ?? '');
+    try {
+      const res = await fetch('/api/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: lines().map(({ id, quantity }) => ({ id, quantity })), expected: total().total, previous: getCheckout() ?? undefined }),
+      });
+      const answer = await res.json().catch(() => ({}));
+      if (res.ok && answer.url) {
+        setCheckout(answer.token);
+        window.location.href = answer.url; // Stripe's page
+        return;
+      }
+      if (res.status !== 409) throw new Error(answer.error ?? 'checkout_failed');
+      // Something sold, or a price changed: show how things stand now.
+      data.postage = answer.postage ?? data.postage;
+      for (const { id } of lines()) {
+        const now = answer.items?.[id];
+        if (now) Object.assign(data.items[id], now);
+        else data.items[id].left = 0;
+      }
+      fit();
+      reset();
+      show();
+      say(message.dataset.changed);
+    } catch {
+      reset();
+      show();
+      say(message.dataset.error);
+    }
+  });
+
+  show();
+  refresh();
+  // The browser's Back button can bring back a frozen copy of the page, mid-"One moment…"
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    pay.textContent = root.dataset.checkout ?? '';
+    show();
+    refresh();
+  });
+</script>

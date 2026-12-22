@@ -12,7 +12,7 @@ test('Site text: every piece of wording has a Studio field, and every field has 
 
 test('Site text: every name the site looks up exists', () => {
   const used = new Set<string>();
-  for (const file of ['src/lib/config.ts', 'src/lib/content.ts', 'src/layouts/Base.astro', 'src/components/Gallery.astro', 'src/components/Header.astro', 'src/components/SimplePageShell.astro', 'src/pages/contact.astro', 'src/pages/shop.astro', 'src/pages/shop-options.astro', 'src/pages/index.astro', 'src/pages/404.astro', 'src/pages/thank-you.astro', 'src/pages/checkout-cancelled.astro']) {
+  for (const file of ['src/lib/config.ts', 'src/lib/content.ts', 'src/layouts/Base.astro', 'src/components/Gallery.astro', 'src/components/Header.astro', 'src/components/SimplePageShell.astro', 'src/pages/contact.astro', 'src/pages/shop.astro', 'src/pages/shop-options.astro', 'src/pages/basket.astro', 'src/pages/delivery-and-returns.astro', 'src/pages/privacy.astro', 'src/pages/index.astro', 'src/pages/404.astro', 'src/pages/thank-you.astro', 'src/pages/checkout-cancelled.astro']) {
     const src = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     for (const m of src.matchAll(/\btext\.(\w+)/g)) used.add(m[1]);
     for (const m of src.matchAll(/text: '(\w+)'/g)) used.add(m[1]);
