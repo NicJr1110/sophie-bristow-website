@@ -13,7 +13,7 @@ const [bio, text] = await Promise.all([getBio(), getSiteText()]);
         class="bio-photo"
         src={bio.photo.full(1200)}
         srcset={`${bio.photo.full(600)} 600w, ${bio.photo.full(1200)} 1200w, ${bio.photo.full(1800)} 1800w`}
-        sizes="(min-width: 1024px) 600px, 90vw"
+        sizes="(min-width: 768px) 640px, 80vw"
         alt={bio.photo.alt}
         decoding="async"
       />

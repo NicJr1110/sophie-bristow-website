@@ -42,6 +42,9 @@
   --tile-ratio: 210 / 297;
   --logo-h: clamp(58px, 8vw, 72px);
   --header-gap: 14px;
+  /* Where the page title (or, on laptops, the first menu item) starts: the logo's width
+     (326 × 400) plus the gap after it. About and Contact line up with it. */
+  --menu-line: calc(var(--logo-h) * 0.815 + var(--header-gap));
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
@@ -1157,12 +1160,19 @@ h3 {
 
 /* ---------- About (bio) ---------- */
 
+/* Picture first (if there is one), then the text under it, both on the title's left edge */
 .bio {
-  max-width: 640px;
+  max-width: calc(640px + var(--menu-line));
+  padding-left: var(--menu-line);
 }
 
 .bio-photo {
-  width: 100%;
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  /* leaves room to see where the text starts */
+  max-height: 68svh;
   margin: 0 0 28px;
   box-shadow:
     0 1px 1.5px rgb(60 45 30 / 0.12),
@@ -1186,8 +1196,6 @@ h3 {
 }
 
 .contact {
-  /* the logo's width (326 × 400) plus the gap after it */
-  --menu-line: calc(var(--logo-h) * 0.815 + var(--header-gap));
   flex: 1;
   display: flex;
   flex-direction: column;
